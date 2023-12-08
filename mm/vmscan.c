@@ -4065,6 +4065,10 @@ static bool sort_page(struct lruvec *lruvec, struct page *page, struct scan_cont
 	int type = page_is_file_cache(page);
 	int zone = page_zonenum(page);
 	int tier = page_lru_tier(page);
+	/* accesses beyond PG_referenced, as recorded by lru_gen_eviction() */
+	unsigned long flags = READ_ONCE(page->flags);
+	int refs = flags & BIT(PG_workingset) ?
+		   ((flags & LRU_REFS_MASK) >> LRU_REFS_PGOFF) + 1 : 0;
 	int delta = hpage_nr_pages(page);
 	struct lru_gen_struct *lrugen = &lruvec->lrugen;
 
@@ -4092,9 +4096,16 @@ static bool sort_page(struct lruvec *lruvec, struct page *page, struct scan_cont
 		return true;
 	}
 
-	if (tier > tier_idx) {
+	/* protected */
+	if (tier > tier_idx || refs == BIT(LRU_REFS_WIDTH)) {
 		int hist = lru_hist_from_seq(lrugen->min_seq[type]);
 
+		/*
+		 * page_lru_tier() also needs PG_referenced, which reclaim
+		 * clears, so a page with refs at the limit can still be on
+		 * tier 0 here. Account it to the tier its refs stand for.
+		 */
+		tier = max(tier, lru_tier_from_refs(refs));
 		gen = page_inc_gen(lruvec, page, false);
 		list_move_tail(&page->lru, &lrugen->lists[gen][type][zone]);
 
