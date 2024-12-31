@@ -365,33 +365,28 @@ static void __lru_cache_activate_page(struct page *page)
 
 static void lru_gen_inc_refs(struct page *page)
 {
-	unsigned long refs;
-	unsigned long old_flags, new_flags;
+	unsigned long new_flags, old_flags;
 
 	if (PageUnevictable(page))
 		return;
 
-	/* see the comment on MAX_NR_TIERS */
+	/* see the comment on LRU_REFS_FLAGS */
+	if (!PageReferenced(page)) {
+		set_mask_bits(&page->flags, LRU_REFS_MASK, BIT(PG_referenced));
+		return;
+	}
+
 	do {
-		new_flags = old_flags = READ_ONCE(page->flags);
+		old_flags = READ_ONCE(page->flags);
 
-		if (!(new_flags & BIT(PG_referenced))) {
-			new_flags |= BIT(PG_referenced);
-			continue;
+		if ((old_flags & LRU_REFS_MASK) == LRU_REFS_MASK) {
+			if (!PageWorkingset(page))
+				SetPageWorkingset(page);
+			return;
 		}
 
-		if (!(new_flags & BIT(PG_workingset))) {
-			new_flags |= BIT(PG_workingset);
-			continue;
-		}
-
-		refs = new_flags & LRU_REFS_MASK;
-		refs = min(refs + BIT(LRU_REFS_PGOFF), LRU_REFS_MASK);
-
-		new_flags &= ~LRU_REFS_MASK;
-		new_flags |= refs;
-	} while (new_flags != old_flags &&
-		 cmpxchg(&page->flags, old_flags, new_flags) != old_flags);
+		new_flags = old_flags + BIT(LRU_REFS_PGOFF);
+	} while (cmpxchg(&page->flags, old_flags, new_flags) != old_flags);
 }
 
 static bool lru_gen_clear_refs(struct page *page)
@@ -403,7 +398,7 @@ static bool lru_gen_clear_refs(struct page *page)
 	if (gen < 0)
 		return true;
 
-	set_mask_bits(&page->flags, LRU_REFS_MASK | LRU_REFS_FLAGS, 0);
+	set_mask_bits(&page->flags, LRU_REFS_FLAGS | BIT(PG_workingset), 0);
 
 	lrugen = &mem_cgroup_page_lruvec(page, page_pgdat(page))->lrugen;
 	/* whether can do without shuffling under the LRU lock */
