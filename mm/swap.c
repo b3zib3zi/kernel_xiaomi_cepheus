@@ -362,7 +362,8 @@ static void __lru_cache_activate_page(struct page *page)
 }
 
 #ifdef CONFIG_LRU_GEN
-static void page_inc_refs(struct page *page)
+
+static void lru_gen_inc_refs(struct page *page)
 {
 	unsigned long refs;
 	unsigned long old_flags, new_flags;
@@ -392,10 +393,34 @@ static void page_inc_refs(struct page *page)
 	} while (new_flags != old_flags &&
 		 cmpxchg(&page->flags, old_flags, new_flags) != old_flags);
 }
-#else
-static void page_inc_refs(struct page *page)
+
+static bool lru_gen_clear_refs(struct page *page)
+{
+	struct lru_gen_struct *lrugen;
+	int gen = page_lru_gen(page);
+	int type = page_is_file_cache(page);
+
+	if (gen < 0)
+		return true;
+
+	set_mask_bits(&page->flags, LRU_REFS_MASK | LRU_REFS_FLAGS, 0);
+
+	lrugen = &mem_cgroup_page_lruvec(page, page_pgdat(page))->lrugen;
+	/* whether can do without shuffling under the LRU lock */
+	return gen == lru_gen_from_seq(READ_ONCE(lrugen->min_seq[type]));
+}
+
+#else /* !CONFIG_LRU_GEN */
+
+static void lru_gen_inc_refs(struct page *page)
 {
 }
+
+static bool lru_gen_clear_refs(struct page *page)
+{
+	return false;
+}
+
 #endif /* CONFIG_LRU_GEN */
 
 /*
@@ -413,7 +438,7 @@ void mark_page_accessed(struct page *page)
 	page = compound_head(page);
 
 	if (lru_gen_enabled()) {
-		page_inc_refs(page);
+		lru_gen_inc_refs(page);
 		return;
 	}
 
@@ -587,7 +612,7 @@ static void lru_deactivate_file_fn(struct page *page, struct lruvec *lruvec,
 	if (page_mapped(page))
 		return;
 
-	active = PageActive(page);
+	active = PageActive(page) || lru_gen_enabled();
 	file = page_is_file_cache(page);
 
 	del_page_from_lru_list(page, lruvec);
@@ -639,7 +664,10 @@ static void lru_lazyfree_fn(struct page *page, struct lruvec *lruvec,
 	    !PageSwapCache(page) && !PageUnevictable(page)) {
 		del_page_from_lru_list(page, lruvec);
 		ClearPageActive(page);
-		ClearPageReferenced(page);
+		if (lru_gen_enabled())
+			lru_gen_clear_refs(page);
+		else
+			ClearPageReferenced(page);
 		/*
 		 * lazyfree pages are clean anonymous pages. They have
 		 * SwapBacked flag cleared to distinguish normal anonymous
@@ -706,6 +734,9 @@ void deactivate_file_page(struct page *page)
 	 * unevictable page deactivation for accelerating reclaim is pointless.
 	 */
 	if (PageUnevictable(page))
+		return;
+
+	if (lru_gen_enabled() && lru_gen_clear_refs(page))
 		return;
 
 	if (likely(get_page_unless_zero(page))) {
