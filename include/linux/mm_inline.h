@@ -230,7 +230,7 @@ static inline unsigned long lru_gen_page_seq(struct lruvec *lruvec, struct page 
 		 (PageReclaim(page) && (PageDirty(page) || PageWriteback(page))))
 		gen = MIN_NR_GENS;
 	else
-		gen = MAX_NR_GENS - PageWorkingset(page);
+		gen = MAX_NR_GENS - (PageWorkingset(page) || PageReferenced(page));
 
 	return max(READ_ONCE(lrugen->max_seq) - gen + 1, READ_ONCE(lrugen->min_seq[type]));
 }
