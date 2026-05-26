@@ -295,11 +295,13 @@ void lru_gen_refault(struct page *page, void *shadow)
 
 	atomic_long_add(delta, &lrugen->refaulted[hist][type][tier]);
 
-	/* see __lru_cache_add() where SetPageActive() will be called */
-	if (lru_gen_in_fault())
-		mod_lruvec_state(lruvec, WORKINGSET_ACTIVATE, delta);
-
 	if (workingset) {
+		/*
+		 * see __lru_cache_add(), where SetPageActive() is
+		 * called for workingset pages
+		 */
+		if (lru_gen_in_fault())
+			mod_lruvec_state(lruvec, WORKINGSET_ACTIVATE, delta);
 		SetPageWorkingset(page);
 		mod_lruvec_state(lruvec, WORKINGSET_RESTORE, delta);
 	} else
