@@ -883,16 +883,27 @@ enum page_references {
 };
 
 #ifdef CONFIG_LRU_GEN
+static inline bool is_exec_file_page(struct page *page, unsigned long vm_flags)
+{
+	return (vm_flags & VM_EXEC) && page_is_file_cache(page);
+}
+
 /*
  * Only used on a mapped page in the eviction (rmap walk) path, where promotion
  * needs to be done by taking the page off the LRU list and then adding it back
  * with PG_active set. In contrast, the aging (page table walk) path uses
  * page_update_gen().
  */
-static bool lru_gen_set_refs(struct page *page)
+static bool lru_gen_set_refs(struct page *page, unsigned long vm_flags)
 {
 	/* see the comment on LRU_REFS_FLAGS */
 	if (!PageReferenced(page) && !PageWorkingset(page)) {
+		/* Activate file-backed executable pages after first usage. */
+		if (is_exec_file_page(page, vm_flags)) {
+			set_mask_bits(&page->flags, LRU_REFS_FLAGS, BIT(PG_workingset));
+			return true;
+		}
+
 		set_mask_bits(&page->flags, LRU_REFS_MASK, BIT(PG_referenced));
 		return false;
 	}
@@ -901,7 +912,7 @@ static bool lru_gen_set_refs(struct page *page)
 	return true;
 }
 #else
-static bool lru_gen_set_refs(struct page *page)
+static bool lru_gen_set_refs(struct page *page, unsigned long vm_flags)
 {
 	return false;
 }
@@ -927,7 +938,7 @@ static enum page_references page_check_references(struct page *page,
 		if (!referenced_ptes)
 			return PAGEREF_RECLAIM;
 
-		return lru_gen_set_refs(page) ? PAGEREF_ACTIVATE : PAGEREF_KEEP;
+		return lru_gen_set_refs(page, vm_flags) ? PAGEREF_ACTIVATE : PAGEREF_KEEP;
 	}
 
 	referenced_page = TestClearPageReferenced(page);
@@ -3079,15 +3090,20 @@ static bool positive_ctrl_err(struct ctrl_pos *sp, struct ctrl_pos *pv)
  ******************************************************************************/
 
 /* promote pages accessed through page tables */
-static int page_update_gen(struct page *page, int gen, int *type)
+static int page_update_gen(struct page *page, int gen, int *type, unsigned long vm_flags)
 {
 	unsigned long old_flags, new_flags;
 
 	VM_BUG_ON(gen >= MAX_NR_GENS);
 	VM_BUG_ON(!rcu_read_lock_held());
 
-	/* see the comment on LRU_REFS_FLAGS */
-	if (!PageReferenced(page) && !PageWorkingset(page)) {
+	/*
+	 * See the comment on LRU_REFS_FLAGS, and activate file-backed
+	 * executable pages after first usage to avoid typical IO
+	 * thrashing from reclaiming.
+	 */
+	if (!PageReferenced(page) && !PageWorkingset(page) &&
+	    !is_exec_file_page(page, vm_flags)) {
 		set_mask_bits(&page->flags, LRU_REFS_MASK, BIT(PG_referenced));
 		return -1;
 	}
@@ -3250,8 +3266,8 @@ static bool suitable_to_scan(int total, int young)
 	return young * n >= total;
 }
 
-static void walk_update_page(struct lru_gen_mm_walk *walk, struct page *page,
-			     int new_gen, bool dirty)
+static void walk_update_page(struct lru_gen_mm_walk *walk, struct vm_area_struct *vma,
+			     struct page *page, int new_gen, bool dirty)
 {
 	int type, old_gen;
 
@@ -3262,7 +3278,7 @@ static void walk_update_page(struct lru_gen_mm_walk *walk, struct page *page,
 	    !(PageAnon(page) && PageSwapBacked(page) && !PageSwapCache(page)))
 		set_page_dirty(page);
 
-	old_gen = page_update_gen(page, new_gen, &type);
+	old_gen = page_update_gen(page, new_gen, &type, vma->vm_flags);
 	if (old_gen >= 0 && old_gen != new_gen)
 		update_batch_size(walk, page, old_gen, new_gen, type);
 }
@@ -3329,7 +3345,7 @@ restart:
 			continue;
 
 		if (last != page) {
-			walk_update_page(priv, last, new_gen, dirty);
+			walk_update_page(priv, walk->vma, last, new_gen, dirty);
 
 			last = page;
 			dirty = false;
@@ -3342,7 +3358,7 @@ restart:
 		priv->mm_stats[MM_PTE_YOUNG]++;
 	}
 
-	walk_update_page(priv, last, new_gen, dirty);
+	walk_update_page(priv, walk->vma, last, new_gen, dirty);
 	last = NULL;
 
 	if (i < PTRS_PER_PTE && get_next_vma(walk, PMD_MASK, PAGE_SIZE, &start, &end))
@@ -3427,7 +3443,7 @@ static void walk_pmd_range_locked(pud_t *pud, unsigned long next, struct vm_area
 
 		priv->mm_stats[MM_PTE_YOUNG]++;
 
-		walk_update_page(priv, page, new_gen, pmd_dirty(pmd[i]));
+		walk_update_page(priv, vma, page, new_gen, pmd_dirty(pmd[i]));
 next:
 		i = i > MIN_LRU_BATCH ? 0 :
 		    find_next_bit(priv->bitmap, MIN_LRU_BATCH, i) + 1;
@@ -4110,7 +4126,7 @@ void lru_gen_look_around(struct page_vma_mapped_walk *pvmw)
 			page = compound_head(pte_page(pte[i]));
 			look_around_dirty(page, test_bit(i, dirty));
 
-			if (!lru_gen_set_refs(page))
+			if (!lru_gen_set_refs(page, pvmw->vma->vm_flags))
 				continue;
 
 			old_gen = page_lru_gen(page);
@@ -4129,7 +4145,7 @@ void lru_gen_look_around(struct page_vma_mapped_walk *pvmw)
 		if (page_memcg_rcu(page) != memcg)
 			continue;
 
-		walk_update_page(walk, page, new_gen, test_bit(i, dirty));
+		walk_update_page(walk, pvmw->vma, page, new_gen, test_bit(i, dirty));
 	}
 
 	mem_cgroup_unlock_pages();
