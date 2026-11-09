@@ -662,12 +662,10 @@ static void lru_lazyfree_fn(struct page *page, struct lruvec *lruvec,
 {
 	if (PageLRU(page) && PageAnon(page) && PageSwapBacked(page) &&
 	    !PageSwapCache(page) && !PageUnevictable(page)) {
+		lru_gen_clear_refs(page);
 		del_page_from_lru_list(page, lruvec);
 		ClearPageActive(page);
-		if (lru_gen_enabled())
-			lru_gen_clear_refs(page);
-		else
-			ClearPageReferenced(page);
+		ClearPageReferenced(page);
 		/*
 		 * lazyfree pages are clean anonymous pages. They have
 		 * SwapBacked flag cleared to distinguish normal anonymous
