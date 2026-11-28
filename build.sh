@@ -64,6 +64,34 @@ if [ "$(git -C KernelSU-Next rev-parse HEAD 2>/dev/null)" != "$KSU_COMMIT" ]; th
 	echo "KernelSU-Next is not at $KSU_COMMIT; remove KernelSU-Next/ and run again"
 	exit 1
 fi
+# Patches applied on top of the pinned commit, in order. Each is applied only
+# if it is not applied yet; a checkout that neither matches nor accepts a patch
+# is treated as modified, and the build stops instead of changing it. The root
+# build carries no extra patches, so the checkout has to be the pristine pin.
+KSU_PATCHES=()
+for P in "${KSU_PATCHES[@]}"; do
+	if git -C KernelSU-Next apply -R --check -p1 "$KERNEL_DIR/$P" 2>/dev/null; then
+		: # already applied
+	elif git -C KernelSU-Next apply --check -p1 "$KERNEL_DIR/$P" 2>/dev/null; then
+		echo "-- applying $P"
+		git -C KernelSU-Next apply -p1 "$KERNEL_DIR/$P"
+	else
+		echo "KernelSU-Next: $P neither applies nor is already applied;"
+		echo "the checkout looks modified. remove KernelSU-Next/ and run again"
+		exit 1
+	fi
+done
+# Refuse a non-reproducible build: tracked changes must stay within the files
+# these patches touch. Untracked files are left untouched, never cleaned.
+ksu_allowed=$(for P in "${KSU_PATCHES[@]}"; do git -C KernelSU-Next apply --numstat -p1 "$KERNEL_DIR/$P"; done | awk '{print $3}' | sort -u)
+ksu_modified=$( { git -C KernelSU-Next diff --name-only; git -C KernelSU-Next diff --cached --name-only; } | sort -u )
+ksu_unexpected=$(comm -23 <(printf '%s\n' "$ksu_modified") <(printf '%s\n' "$ksu_allowed") | sed '/^$/d')
+if [ -n "$ksu_unexpected" ]; then
+	echo "KernelSU-Next has unexpected local changes:"
+	printf '  %s\n' $ksu_unexpected
+	echo "remove KernelSU-Next/ and run again"
+	exit 1
+fi
 if [ "$1" = "clean" ]; then
 	rm -rf "$OUT_DIR"
 fi
