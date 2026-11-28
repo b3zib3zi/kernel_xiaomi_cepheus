@@ -20,8 +20,9 @@ ANDROID_VER="A15"
 # The kernel itself reports the tag of its checkout, v3.4.0-legacy.
 KSUN_VER="3.4.2"
 
-# KernelSU-Next: official legacy branch, unpatched. Version (33314) and tag
-# (v3.4.0-legacy) come from the git history of the checkout.
+# KernelSU-Next: official legacy commit plus one backported upstream fix
+# (file_wrapper reference balance). Version (33314) and tag (v3.4.0-legacy)
+# come from the git history of the checkout and are unchanged by the patch.
 KSU_COMMIT="465490a26667ba4cf00b3be975a7e28e53978829"
 
 DEFCONFIG="cepheus_defconfig"
@@ -66,9 +67,8 @@ if [ "$(git -C KernelSU-Next rev-parse HEAD 2>/dev/null)" != "$KSU_COMMIT" ]; th
 fi
 # Patches applied on top of the pinned commit, in order. Each is applied only
 # if it is not applied yet; a checkout that neither matches nor accepts a patch
-# is treated as modified, and the build stops instead of changing it. The root
-# build carries no extra patches, so the checkout has to be the pristine pin.
-KSU_PATCHES=()
+# is treated as modified, and the build stops instead of changing it.
+KSU_PATCHES=(KernelSU-Next-file-wrapper-leak.patch)
 for P in "${KSU_PATCHES[@]}"; do
 	if git -C KernelSU-Next apply -R --check -p1 "$KERNEL_DIR/$P" 2>/dev/null; then
 		: # already applied
