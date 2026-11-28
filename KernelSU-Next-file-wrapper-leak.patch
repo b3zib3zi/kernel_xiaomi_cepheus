@@ -1,0 +1,27 @@
+KernelSU-Next: balance file references when reopening wrapped files
+
+Backport of KernelSU-Next legacy commit 50b584bb (upstream
+tiann/KernelSU#3958). ksu_wrapper_open() opens the original file with
+dentry_open() and then hands it to ksu_create_file_wrapper(), which
+takes its own reference with get_file(). The reference from
+dentry_open() was never dropped, so every reopen of a wrapped file
+(for example /proc/self/fd/N or /dev/stdout during a su session from a
+terminal) leaked one struct file reference. Drop it once the wrapper
+owns its own reference.
+
+This matches the fix already carried by the SUSFS 2.4.0 glue patch and
+is applied here for the builds that do not use that glue.
+
+diff --git a/kernel/infra/file_wrapper.c b/kernel/infra/file_wrapper.c
+index a14faafe..8c20e75c 100644
+--- a/kernel/infra/file_wrapper.c
++++ b/kernel/infra/file_wrapper.c
+@@ -43,6 +43,8 @@ static int ksu_wrapper_open(struct inode *ino, struct file *fp)
+         filp_close(orig_file, current->files);
+         return PTR_ERR(wrapper);
+     }
++    // The wrapper holds its own reference to orig_file.
++    fput(orig_file);
+     fp->private_data = wrapper;
+     const struct file_operations *new_fops = fops_get(&wrapper->ops);
+     replace_fops(fp, new_fops);
