@@ -4,14 +4,19 @@ reVeniR is a custom kernel for the Xiaomi Mi 9 (codename **cepheus**), built on
 OpenELA LTS **4.14.357** with **KernelSU-Next** built in and optional **SUSFS**.
 It comes in builds for Android 14/15 and Android 16 ROMs.
 
+reVeniR is made for **crDroid**. It is developed and tested on crDroid 10,
+11 and 12, and its device tree fixes are checked against the dtbo that
+crDroid ships, which the zips leave untouched.
+
 The name is a blend of the two kernels this work grew out of:
 **REV**UELTO by balgxmr and Infini**R** by raystef66. Up to version 1.0 it
 was released as REVENIR.
 
 **[Download the latest release](https://github.com/b3zib3zi/kernel_xiaomi_cepheus/releases)**
 
-> ⚠️ These are TEST builds. Flash at your own risk and keep a backup of your
-> current boot image.
+> ✅ reVeniR 1.1 is a stable release. All six builds have been tested and
+> boot. As with any kernel, keep a backup of your current boot image before
+> you flash.
 
 ---
 
@@ -25,13 +30,17 @@ reVeniR 1.1 is 1.0 plus:
   already in use. Among them is the fix for **CVE-2024-43047** in the DSP
   driver (FastRPC), a hole that has been used in targeted attacks. 1.0 does
   not have it.
-- **Four more hardening fixes in the NPU driver.**
+- **Five more hardening fixes in the NPU driver.**
+- **A fix for a file reference leak in KernelSU-Next**, taken from its
+  legacy branch.
 - **A GPU table without the unstable top steps.**
-- **Three fixes for false error messages** in the kernel log.
+- **A much cleaner kernel log:** false or needless messages, most of them
+  about hardware the Mi 9 does not have, are gone.
 - **A fix for apps that hung while saving to the internal storage**, for
   example the MIUI camera when it saves a video.
 - **The stock defaults of the video encoder** again.
 - **The kernel version now says reVeniR** instead of REVENIR.
+- **build.sh checks the KernelSU-Next checkout** before it builds.
 
 Everything else stays as in 1.0: same KernelSU-Next, same SUSFS, same
 display options.
@@ -59,8 +68,10 @@ display options.
   be larger than the buffer it is copied into, and a property request can
   no longer return values left over from an older reply; a message from the
   firmware can no longer be longer than what the firmware has written into
-  the queue; and the older execute call is now covered by the protection
-  against unloading a network while it runs, as the newer one already was
+  the queue; the older execute call is now covered by the protection
+  against unloading a network while it runs, as the newer one already was;
+  and every reply is checked for its full size before its fields are read,
+  which also keeps the reads from the shared queue aligned
 - **Video (vidc):** use-after-free when buffers are unregistered, and the
   follow-up fix that releases the buffer lock again when an unknown buffer
   is unregistered; buffer entries are allocated as in the Qualcomm kernel
@@ -95,6 +106,15 @@ display options.
     allowed: it printed a kernel warning and could run pending softirqs
     with interrupts on where they must stay off. The fix is Qualcomm's own,
     from its 4.19 kernel. 1.0 has the same bug
+
+### KernelSU-Next
+
+- **File reference leak:** for a su session from a terminal, ksud wraps the
+  terminal's file descriptors. Each time such a descriptor was opened again,
+  for example through `/dev/stdout`, the kernel kept one reference to the
+  original file that was never released. The fix comes from the
+  KernelSU-Next legacy branch. The SUSFS 2.4.0 builds already had it. The
+  version numbers the kernel reports stay the same.
 
 ### GPU table
 
@@ -134,8 +154,34 @@ highest steps:
   `tas2557: probe of 0-004c failed with error -107`. The device tree also
   listed a TI TAS2557 amplifier, which only the Mi Mix 3 5G has. The Mi 9
   uses the Cirrus CS35L41, and its sound card never used the TAS2557. The
-  device tree now marks that amplifier as not present. Reported by a
-  reVeniR tester.
+  kernel's own device tree now marks that amplifier as not present, so this
+  works with the ROM's dtbo. Reported by a reVeniR tester.
+- **Unused audio interfaces:** every boot logged
+  `invalid device ID 24578`, `invalid DT intf name senary` and two
+  `probe of soc:qcom,msm-dai-tdm-sen-rx failed with error -22` lines (rx and
+  tx). The device tree describes an HDMI multi-stream interface and a
+  "senary" TDM/AUXPCM set that the audio driver of this kernel does not
+  support and no sound card uses. They are now disabled in the kernel's
+  device tree.
+- **Second ADSP loader:** every boot logged
+  `Error: Driver 'adsp-loader' is already registered, aborting...`. Two
+  copies of the loader were built. Only the one that actually loads the
+  audio DSP is kept.
+- **diag over PCIe:** every boot logged three
+  `diag: ... pcie ...` errors. The Mi 9 has no PCIe modem, so diag no longer
+  tries that path and uses USB as before.
+- **Trusty:** every boot logged messages such as
+  `trusty soc:trusty: failed to get version: -1`. Trusty is Google's trusted
+  OS, but the Snapdragon 855 runs Qualcomm's own. Its driver is turned off.
+- **External display:** the log showed up to 28 lines of
+  `Display not found (EXT_DISPLAY_TYPE_DP)` and
+  `get_audio_edid_blk() or get_intf_id is NULL`. The Mi 9 has no video
+  output over USB-C, so these are now debug messages.
+- **AI key:** every press of the AI key on the left side left a
+  `storm state` line in the log. This is now a debug message.
+
+Two messages still appear on crDroid, see
+[Known limitations](#known-limitations).
 
 ### Saving to the internal storage
 
@@ -193,8 +239,8 @@ and so on).
 
 ## Supported ROMs
 
-- **Tested:** crDroid 10 and 11 with the A15 builds, crDroid 12 with the A16
-  builds.
+- **crDroid (the target ROM):** reVeniR is developed and tested on crDroid 10
+  and 11 with the A15 builds and on crDroid 12 with the A16 builds.
 - **Other AOSP ROMs** for the Mi 9 on Android 14 to 16 may work, most likely
   LineageOS and ROMs based on it, as crDroid is. They are not tested. If you
   try one, check the in-display fingerprint, double tap to wake, the refresh
@@ -299,8 +345,8 @@ show the current rate (Developer options → Show refresh rate).
 | SUSFS 2.4.0 | 33322 / `v3.4.2-legacy-susfs`, UAPI 5 |
 
 The tag `v3.4.0-legacy` comes from the legacy branch of KernelSU-Next.
-The builds already contain the later legacy fixes, and manager v3.4.2 is the
-right one for all of them.
+The later fixes on that branch that matter for this kernel are included, and
+manager v3.4.2 is the right one for all builds.
 
 ### SUSFS 2.1.0
 Taken from InfiniR, with additional hardening of the userspace interface.
@@ -338,10 +384,11 @@ adapted to the 4.14 code.
 - No debugfs, no tracing, no loadable modules, kallsyms off
 - Since 1.1: 35 security and stability fixes for the Qualcomm drivers, USB
   and the kernel core, including CVE-2024-43047 in the DSP driver, plus
-  four hardening fixes in the NPU driver (see
-  [What's new in 1.1](#whats-new-in-11))
+  five hardening fixes in the NPU driver and a leak fix in KernelSU-Next
+  (see [What's new in 1.1](#whats-new-in-11))
 - Since 1.1: writes into existing files on the internal storage no longer
   hang (FUSE)
+- Since 1.1: a much cleaner kernel log
 
 ## Known limitations
 
@@ -350,7 +397,15 @@ adapted to the 4.14 code.
   how far a chip can be undervolted differs from phone to phone. If you see
   graphics glitches, freezes that recover after a few seconds, or reboots
   under GPU load, please report it with a log (see below).
-- **SUSFS 2.4.0 is still young.** Not included: the experimental SELinux
+- **Two adc-tm messages remain on crDroid.** Every boot logs
+  `qcom,adc-tm: probe of c440000.qcom,spmi:qcom,pm8150b@2:adc_tm@3500 failed with error -22`
+  and the same line for `pm8150l@4`. They come from the ROM's dtbo, not from
+  the kernel: it points the two temperature monitors at ADC channels the
+  Mi 9 does not define, so four sensors (wp_therm, cam_therm0, cam_therm1,
+  pa_therm1) have no value. Nothing on the phone uses them and nothing is
+  throttled because of it. The fix belongs in the ROM's device tree; the
+  kernel zips do not ship a dtbo.
+- **SUSFS 2.4.0 is the newer port.** Not included: the experimental SELinux
   hiding of SUSFS (KernelSU-Next's own selinux_hide is used instead) and the
   kallsyms filter (kallsyms is off anyway). open_redirect does not work on
   FUSE paths such as `/sdcard`.
@@ -409,10 +464,13 @@ cd kernel_xiaomi_cepheus
 ./build.sh
 ```
 
-- The script fetches the matching KernelSU-Next commit. On SUSFS branches it
-  also applies `KernelSU-Next-susfs-<version>-uapi5.patch`. If a
-  `KernelSU-Next/` folder already exists at another commit, the script stops
-  and asks you to remove it.
+- The script fetches the matching KernelSU-Next commit and applies the
+  patches of the branch: `KernelSU-Next-susfs-<version>-uapi5.patch` on the
+  SUSFS branches and `KernelSU-Next-file-wrapper-leak.patch` on the root-only
+  and SUSFS 2.1.0 branches. It applies each patch only once. If a
+  `KernelSU-Next/` folder already exists at another commit, with a different
+  patch, or with any other local change, the script stops and asks you to
+  remove it. It never resets or deletes the folder itself.
 - The script builds SELinux and KernelSU-Next before the rest of the kernel.
   KernelSU-Next edits a few kernel files when it is built; this way the
   whole kernel is compiled against the edited files, as in the release
