@@ -33,10 +33,9 @@ reVeniR 1.1 is 1.0 plus:
 - **Five more hardening fixes in the NPU driver.**
 - **A fix for a file reference leak in KernelSU-Next**, taken from its
   legacy branch.
-- **A GPU table without the unstable top steps.**
 - **A much cleaner kernel log:** false or needless messages, most of them
-  about hardware the Mi 9 does not have, are gone, and the charger, battery
-  and touch drivers no longer log their routine events.
+  about hardware the Mi 9 does not have, are gone, and the charger, battery,
+  touch and USB drivers no longer log their routine events.
 - **A fix for apps that hung while saving to the internal storage**, for
   example the MIUI camera when it saves a video.
 - **A fix for waking the phone by touch:** waking it from deep sleep with
@@ -120,35 +119,13 @@ display options.
   KernelSU-Next legacy branch. The SUSFS 2.4.0 builds already had it. The
   version numbers the kernel reports stay the same.
 
-### GPU table
-
-The InfiniR table caused GPU hangs under load on the test phone, in OpenGL
-and Vulkan apps alike. Tests pinned to single clocks traced them to the two
-highest steps:
-
-- **810 MHz is removed.** It was unstable under load, even at the TURBO
-  voltage level. A still higher voltage just for this one step does not
-  seem sensible to us, so the step is gone.
-- **765 MHz now runs at the TURBO voltage level** instead of NOM_L1. That
-  stopped the hangs at this clock.
-- All other steps are unchanged: effectively two voltage levels below
-  stock, 257 and 195 MHz one level. For 675, 585 and 499.2 MHz the device
-  tree now names the voltage levels the chip actually uses. The old names
-  were rounded up to these levels anyway, so their voltage stays the same.
-- Highest GPU clock on speed bin 0 is now 765 MHz (REVUELTO: 675 MHz,
-  Qualcomm's original table: 585 MHz). Speed bin 1 stays at 675 MHz.
-
 ### Cleaner kernel log
 
 - **USB thermal zone:** after every wake-up the log showed
   `failed to read out thermal zone (-61)`. The "usb" thermal zone asks for
   the temperature of a USB port thermistor that the Mi 9 does not have. The
   power supply core now passes the missing value to the thermal core in a
-  way it skips silently. The charger driver reports it as before. The first
-  1.1 build changed the charger driver instead. That stopped the change
-  notifications of the "usb" supply, so after unplugging, Android could
-  keep showing "charging" until the next change of the battery state. This
-  fix was added after the 1.0 release and ships for the first time in 1.1.
+  way it skips silently. The charger driver reports it as before.
 - **Audio codec driver (wcd9xxx):** every boot logged
   `failed to get slimbus pahu-slim-pgd logical address: -6`. The kernel
   looked for a second codec type, the WCD9360 ("Pahu"), which the Mi 9 does
@@ -189,8 +166,10 @@ highest steps:
   the charger's interrupt debug level, which is off by default, as in
   LineageOS.
 - **Charger thermal level:** `smblib_set_prop_system_temp_level: thermal level:…`
-  is now only logged when the level changes. Some setups set the same level
-  every second; one tester's log had 556 identical lines in under ten
+  is now only logged when the level changes, and the two current limit lines
+  that came with every write (`thermal_icl_ua: …` and `icl_ua value is: …`)
+  are now debug messages, as in LineageOS. Some setups set the same level
+  every second; one tester's log had over 550 of each line in under ten
   minutes.
 - **Battery (fuel gauge):** its status work, ESR calibration and delta-SOC
   interrupts are no longer logged by default, as in LineageOS. The two lines
@@ -206,6 +185,12 @@ highest steps:
   such lines. These are now debug messages. `finger down in the fod area`,
   the screen state changes and errors still appear. Suggested by a reVeniR
   tester.
+- **USB (dwc3-msm):** Xiaomi had turned all debug messages of the USB
+  controller driver into normal messages. On every wake-up from deep sleep
+  it logged about ten lines (`dwc3-msm PM suspend`, `dwc3-msm PM resume`,
+  `XCVR: …`, `Cable disconnected` and others); in an overnight test log
+  that was 2430 of 5973 lines. They are debug messages again, as in
+  LineageOS. USB itself is unchanged.
 
 Two messages still appear on crDroid, see
 [Known limitations](#known-limitations).
@@ -254,8 +239,8 @@ Two messages still appear on crDroid, see
 
 - Display overclocking (66 to 90 Hz) is now marked as not recommended: it
   runs the panel outside its specification and can damage it.
-- The commands for collecting logs under
-  [Reporting a problem](#reporting-a-problem) are fixed.
+- New sections on [supported ROMs](#supported-roms) and on
+  [GApps](#gapps-on-crdroid).
 
 ## Which build do I need?
 
@@ -288,6 +273,28 @@ and so on).
 - **MIUI is not supported.** Its display, fingerprint and thermal services
   rely on Xiaomi kernel interfaces that this kernel does not have.
 - **Android 13 and older** are not tested.
+
+## GApps on crDroid
+
+Many problems that look like kernel bugs come from the GApps package: a
+package that is not meant for the ROM, Pixel-only parts that clash with
+crDroid, or Google services that keep crashing. With the right package this
+source of trouble is gone from the start.
+
+- **crDroid 12:** crDroid publishes two NikGapps variants of its own,
+  [crDroid official](https://nikgapps.com/crdroid-official) and
+  [crDroid full official](https://nikgapps.com/crdroid-full-official). The
+  [crDroid blog](https://crdroid.net/blog/2026-02-25-NikGapps-crDroid-Full-Official)
+  explains the difference. Use one of them.
+- **crDroid 10 and 11:** use the GApps package that crDroid recommends for
+  your version.
+- **Your own NikGapps config:** leave out what crDroid leaves out of both of
+  its packages, above all PixelLauncher (it takes over recents and
+  gestures), GoogleWallpaper, the Pixel themes and weather, and the Go apps.
+  `CoreGo=0` alone does not skip the Go apps; set each one to 0.
+- **Clean install order:** firmware if needed, crDroid, GApps before the
+  first boot, format data, reboot. Flash reVeniR after the first successful
+  boot.
 
 ## Installation
 
