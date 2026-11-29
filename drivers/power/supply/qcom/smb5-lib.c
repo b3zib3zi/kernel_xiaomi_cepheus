@@ -1609,7 +1609,7 @@ int smblib_set_icl_current(struct smb_charger *chg, int icl_ua)
 			    POWER_SUPPLY_TYPEC_SINK_DEBUG_ACCESSORY)
 		return 0;
 
-	pr_info("icl_ua value is: %d\n", icl_ua);
+	pr_debug("icl_ua value is: %d\n", icl_ua);
 
 	if (suspend)
 		return smblib_set_usb_suspend(chg, true);
@@ -3210,7 +3210,7 @@ static int smblib_therm_charging(struct smb_charger *chg)
 		}
 	}
 
-	pr_info("thermal_icl_ua: %d", thermal_icl_ua);
+	pr_debug("thermal_icl_ua: %d\n", thermal_icl_ua);
 	return rc;
 }
 #endif
