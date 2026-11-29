@@ -121,7 +121,8 @@ display options.
   version numbers the kernel reports stay the same.
 - **Fewer log messages:** routine messages on every app start and the
   allowlist printout at boot are left out, as upstream KernelSU and the
-  KernelSU-Next dev branch already do (see
+  KernelSU-Next dev branch already do. Beyond upstream, the kernel log no
+  longer names installed apps, apps with root or the manager (see
   [Cleaner kernel log](#cleaner-kernel-log)).
 
 ### Cleaner kernel log
@@ -225,6 +226,16 @@ display options.
   These lines are left out, as upstream KernelSU and the KernelSU-Next dev
   branch already do; errors still appear. The SUSFS 2.4.0 builds did not
   log the first one before either. Suggested by a reVeniR tester.
+- **App names in the KernelSU-Next log:** at boot, KernelSU-Next looks for
+  its manager app and logged the path of every app it checked on the way
+  (`Found manager base.apk at path: …`, 11 to 33 lines in the testers'
+  logs), then the manager's package name and uid. The allowlist also
+  logged the package name of every app profile (`load_allow_uid, name: …`,
+  `set app profile, key: …`, `set root profile, key: …`). A kernel log you
+  share therefore showed part of your installed apps, which apps have
+  root, and the package name of the manager. These are now debug messages.
+  Upstream still logs them. `Searching manager...`,
+  `Search manager finished` and errors still appear.
 
 Two messages still appear on crDroid, see
 [Known limitations](#known-limitations).
