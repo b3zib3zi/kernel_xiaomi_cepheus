@@ -3198,7 +3198,7 @@ static void fts_enter_pointer_event_handler(struct fts_ts_info *info,
 			info->fod_coordinate_update = true;
 			__set_bit(touchId, &info->fod_id);
 			input_report_abs(info->input_dev, ABS_MT_WIDTH_MINOR, info->fod_overlap);
-			logError(1,	"%s  %s :  FOD Press :%d, fod_id:%08x\n", tag, __func__,
+			logError(0,	"%s  %s :  FOD Press :%d, fod_id:%08x\n", tag, __func__,
 			touchId, info->fod_id);
 		} else if (__test_and_clear_bit(touchId, &info->fod_id)) {
 			input_report_abs(info->input_dev, ABS_MT_WIDTH_MINOR, 0);
@@ -3208,7 +3208,7 @@ static void fts_enter_pointer_event_handler(struct fts_ts_info *info,
 			info->fod_y = 0;
 			info->fod_coordinate_update = false;
 			info->fod_overlap = 0;
-			logError(1, "%s  %s :  FOD Release :%d\n", tag, __func__,
+			logError(0, "%s  %s :  FOD Release :%d\n", tag, __func__,
 					touchId);
 			__clear_bit(touchId, &info->sleep_finger);
 		}
@@ -3255,7 +3255,7 @@ static void fts_leave_pointer_event_handler(struct fts_ts_info *info,
 		touchId = ffs(info->fod_id) - 1;
 		info->fod_overlap = 0;
 
-		logError(1,	"%s  %s :  FOD Release :%d, fod_id:%08x\n", tag, __func__,
+		logError(0,	"%s  %s :  FOD Release :%d, fod_id:%08x\n", tag, __func__,
 			touchId, info->fod_id);
 
 
