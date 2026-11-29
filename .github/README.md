@@ -35,9 +35,13 @@ reVeniR 1.1 is 1.0 plus:
   legacy branch.
 - **A GPU table without the unstable top steps.**
 - **A much cleaner kernel log:** false or needless messages, most of them
-  about hardware the Mi 9 does not have, are gone.
+  about hardware the Mi 9 does not have, are gone, and the charger, battery
+  and touch drivers no longer log their routine events.
 - **A fix for apps that hung while saving to the internal storage**, for
   example the MIUI camera when it saves a video.
+- **A fix for waking the phone by touch:** waking it from deep sleep with
+  the fingerprint sensor or a double tap no longer sets off a burst of touch
+  interrupts.
 - **The stock defaults of the video encoder** again.
 - **The kernel version now says reVeniR** instead of REVENIR.
 - **build.sh checks the KernelSU-Next checkout** before it builds.
@@ -179,6 +183,29 @@ highest steps:
   output over USB-C, so these are now debug messages.
 - **AI key:** every press of the AI key on the left side left a
   `storm state` line in the log. This is now a debug message.
+- **Charger watchdog:** while charging, the log showed
+  `wdog_bark_irq_handler: IRQ: wdog-bark` every 16 seconds, about 225 lines
+  per hour. The charger resets its watchdog as before; the message now uses
+  the charger's interrupt debug level, which is off by default, as in
+  LineageOS.
+- **Charger thermal level:** `smblib_set_prop_system_temp_level: thermal level:…`
+  is now only logged when the level changes. Some setups set the same level
+  every second; one tester's log had 556 identical lines in under ten
+  minutes.
+- **Battery (fuel gauge):** its status work, ESR calibration and delta-SOC
+  interrupts are no longer logged by default, as in LineageOS. The two lines
+  every ten seconds (`soc:…, raw_soc:…` and `soc:…, last_soc:…`) and the two
+  `read batt isense` lines on every wake-up from deep sleep are now debug
+  messages. Battery reporting is unchanged, and the `debug_mask` parameter
+  still turns the status messages back on. Suggested by a reVeniR tester.
+- **Touch and fingerprint (fts_521):** the touch driver logged every touch
+  report in the fingerprint area (`FOD Press`, `FOD Release`), every gesture
+  with the screen off (`gesture event data`, `fod report`), every screen on
+  and off (`fts_drm_state_chg_callback: val:…`, `fts_secure_stop …`) and
+  every time it turned its interrupt off or on. A 15-minute test log had 766
+  such lines. These are now debug messages. `finger down in the fod area`,
+  the screen state changes and errors still appear. Suggested by a reVeniR
+  tester.
 
 Two messages still appear on crDroid, see
 [Known limitations](#known-limitations).
@@ -195,6 +222,18 @@ Two messages still appear on crDroid, see
   and InfiniR use. 1.0 has the same bug.
 - Videos from earlier attempts may still be in `DCIM/Camera` as hidden
   `.pending-…mp4` files.
+
+### Waking by touch
+
+- **Touch interrupt (fts_521):** when a touch woke the phone from deep
+  sleep, for example with the fingerprint sensor or a double tap, the touch
+  driver had to wait until the phone was fully awake before it could read
+  the touch controller. Until then the interrupt line stayed active, so the
+  interrupt fired again at once, sometimes thousands of times: one tester's
+  log had 6877 of them within 167 ms at a single wake-up, each with a log
+  line. The driver now turns the touch interrupt off while it waits and back
+  on once it has read the touch, so a wake-up costs one interrupt. Unlocking
+  from deep sleep works as before. 1.0 has the same bug.
 
 ### Video encoder
 
@@ -389,6 +428,8 @@ adapted to the 4.14 code.
 - Since 1.1: writes into existing files on the internal storage no longer
   hang (FUSE)
 - Since 1.1: a much cleaner kernel log
+- Since 1.1: waking the phone by touch no longer sets off a burst of touch
+  interrupts (fts_521)
 
 ## Known limitations
 
