@@ -20,10 +20,10 @@ ANDROID_VER="A15"
 # The kernel itself reports the tag of its checkout, v3.4.0-legacy.
 KSUN_VER="3.4.2"
 
-# KernelSU-Next: official legacy commit plus two backported upstream fixes
-# (file_wrapper reference balance, fewer routine log messages). Version
-# (33314) and tag (v3.4.0-legacy) come from the git history of the checkout
-# and are unchanged by the patches.
+# KernelSU-Next: official legacy commit plus two patches: the file_wrapper
+# reference fix from upstream and fewer routine log messages (partly from
+# upstream, see the patch). Version (33314) and tag (v3.4.0-legacy) come from
+# the git history of the checkout and are unchanged by the patches.
 KSU_COMMIT="465490a26667ba4cf00b3be975a7e28e53978829"
 
 DEFCONFIG="cepheus_defconfig"
