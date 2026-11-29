@@ -276,25 +276,31 @@ and so on).
 
 ## GApps on crDroid
 
-Many problems that look like kernel bugs come from the GApps package: a
-package that is not meant for the ROM, Pixel-only parts that clash with
-crDroid, or Google services that keep crashing. With the right package this
-source of trouble is gone from the start.
+Many problems that look like kernel bugs come from the GApps package:
+Pixel-only parts that clash with crDroid, or Google services that have no
+use on this phone. If your GApps package lets you choose its parts
+(NikGapps does, through its config file), leave these out:
 
-- **crDroid 12:** crDroid publishes two NikGapps variants of its own,
-  [crDroid official](https://nikgapps.com/crdroid-official) and
-  [crDroid full official](https://nikgapps.com/crdroid-full-official). The
-  [crDroid blog](https://crdroid.net/blog/2026-02-25-NikGapps-crDroid-Full-Official)
-  explains the difference. Use one of them.
-- **crDroid 10 and 11:** use the GApps package that crDroid recommends for
-  your version.
-- **Your own NikGapps config:** leave out what crDroid leaves out of both of
-  its packages, above all PixelLauncher (it takes over recents and
-  gestures), GoogleWallpaper, the Pixel themes and weather, and the Go apps.
-  `CoreGo=0` alone does not skip the Go apps; set each one to 0.
-- **Clean install order:** firmware if needed, crDroid, GApps before the
-  first boot, format data, reboot. Flash reVeniR after the first successful
-  boot.
+- **PixelLauncher:** takes over recents and gestures and gets in the way of
+  the crDroid launcher. **GoogleWallpaper** is of no use without it.
+- **PixelThemes, EmojiWallpaper and PixelWeather:** made for the Pixel
+  launcher and UI. crDroid has its own theming.
+- **CoreGo and the Go apps** (GoogleGo, AssistantGo, MapsGo, NavigationGo,
+  GalleryGo, GmailGo): made for low-RAM Android Go phones. In NikGapps,
+  `CoreGo=0` alone does not skip them; set each one to 0.
+- **QuickAccessWallet:** with root, Google Wallet NFC payments usually fail
+  Play Integrity anyway.
+- **AICore:** Gemini Nano does not run on the Snapdragon 855. It only takes
+  up space.
+- **GooglePersonalSafety:** car crash detection only works on Pixel phones.
+
+In NikGapps, also keep `GmsOptimization=0` (the default): with 1,
+notifications can arrive late. Never set `ExtraFiles=0`: these are files
+the install needs, not the Google Files app.
+
+**Clean install order:** firmware if needed, crDroid, GApps before the
+first boot, format data, reboot. Flash reVeniR after the first successful
+boot.
 
 ## Installation
 
