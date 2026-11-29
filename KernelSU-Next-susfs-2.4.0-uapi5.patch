@@ -3,6 +3,9 @@ KernelSU-Next legacy (465490a2, version 33314, UAPI 5) -> 33322
 Apply inside the KernelSU-Next checkout (git apply -p1).
 Contains UAPI-neutral fixes from the legacy branch (up to e5f5ec99, without
 the preinit change that bumps the UAPI to 6) plus the SUSFS v2.4.0 glue.
+It also leaves the routine handle_setresuid and manager messages out of
+ksu_handle_setresuid(), as KernelSU-Next dev b462d4c1 does (see
+KernelSU-Next-quiet-logs.patch).
 
 diff --git a/kernel/Kbuild b/kernel/Kbuild
 index e48222ee..4eb7ebfa 100644
@@ -188,10 +191,10 @@ index 9be09872..59496af9 100644
  
  		ksu_file_wrapper_init();
 diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
-index 3dddf937..14f831e9 100644
+index 3dddf937..ba1646af 100644
 --- a/kernel/hook/setuid_hook.c
 +++ b/kernel/hook/setuid_hook.c
-@@ -25,55 +25,134 @@
+@@ -25,55 +25,130 @@
  #include "hook/hook_manager.h"
  #include "feature/kernel_umount.h"
  #include "compat/kernel_compat.h"
@@ -256,18 +259,15 @@ index 3dddf937..14f831e9 100644
 -#else
 -		disable_seccomp();
 -#endif
-+	pr_info("handle_setresuid from %d to %d\n", old_uid, new_uid);
++	if (unlikely(is_uid_manager(new_uid))) {
++		ksu_setuid_allow_supercall();
++		ksu_install_fd();
++		return 0;
++	}
  
 -#ifdef KSU_KPROBES_HOOK
 -		ksu_set_task_tracepoint_flag(current);
 -#endif
-+	if (unlikely(is_uid_manager(new_uid))) {
-+		ksu_setuid_allow_supercall();
-+		pr_info("install fd for manager: %d\n", new_uid);
-+		ksu_install_fd();
-+		return 0;
-+	}
-+
 +	if (ksu_is_allow_uid_for_current(new_uid)) {
 +		ksu_setuid_allow_supercall();
  	} else {
@@ -279,7 +279,9 @@ index 3dddf937..14f831e9 100644
 +
 +	// Handle kernel umount
 +	ksu_handle_umount(old_uid, new_uid);
-+
+ 
+-    // Handle kernel umount
+-    ksu_handle_umount(old_uid, new_uid);
 +	return 0;
 +}
 +#else
@@ -312,7 +314,6 @@ index 3dddf937..14f831e9 100644
 +	//   ksu manager.
 +	if (unlikely(is_uid_manager(new_uid))) {
 +		ksu_setuid_allow_supercall();
-+		pr_info("install fd for manager: %d\n", new_uid);
 +		ksu_install_fd();
 +		return 0;
 +	}
@@ -332,9 +333,7 @@ index 3dddf937..14f831e9 100644
 +	// Process not umounted but also root not allowed
 +	susfs_set_current_proc_no_su();
 +	return 0;
- 
--    // Handle kernel umount
--    ksu_handle_umount(old_uid, new_uid);
++
 +do_umount:
 +	susfs_set_current_proc_no_su();
 +	susfs_set_current_proc_umounted();

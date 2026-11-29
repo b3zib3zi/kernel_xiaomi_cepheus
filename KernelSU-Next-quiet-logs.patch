@@ -1,0 +1,83 @@
+KernelSU-Next: drop routine log messages from setresuid and the allowlist
+
+Backport of the setuid and allowlist parts of KernelSU-Next dev commit
+b462d4c1 (upstream tiann/KernelSU#3960, "kernel: Remove noisy logs from
+critical and frequent paths"). ksu_handle_setresuid() logged every
+setresuid call, which happens for every app and service zygote starts,
+and the allowlist was printed entry by entry when it was loaded, saved
+and pruned. The other parts of that commit cover code this legacy tree
+does not build (tracepoint marking, text patching) or does not have.
+Errors are still logged, and so is the line for each profile loaded at
+boot.
+
+In the SUSFS builds the glue patch rewrites ksu_handle_setresuid() and
+carries the setresuid part itself, so this version holds only the
+allowlist part.
+
+diff --git a/kernel/policy/allowlist.c b/kernel/policy/allowlist.c
+--- a/kernel/policy/allowlist.c
++++ b/kernel/policy/allowlist.c
+@@ -78,18 +78,6 @@ static u16 allow_list_count = 0;
+ 
+ void ksu_persistent_allow_list(void);
+ 
+-void ksu_show_allow_list(void)
+-{
+-    int i;
+-    struct perm_data *p = NULL;
+-    pr_info("ksu_show_allow_list\n");
+-    rcu_read_lock();
+-    hash_for_each_rcu (allow_list, i, p, list) {
+-        pr_info("uid :%d, allow: %d\n", p->profile.curr_uid, p->profile.allow_su);
+-    }
+-    rcu_read_unlock();
+-}
+-
+ struct app_profile *ksu_get_app_profile(uid_t uid)
+ {
+     struct perm_data *p = NULL;
+@@ -477,9 +465,6 @@ static void do_persistent_allow_list(struct callback_head *_cb)
+ 
+     mutex_lock(&allowlist_mutex);
+     hash_for_each (allow_list, i, p, list) {
+-        pr_info("save allow list, name: %s uid :%d, allow: %d\n", p->profile.key, p->profile.curr_uid,
+-                p->profile.allow_su);
+-
+         /*
+          * The file was opened with O_TRUNC, so a short write (ENOSPC/EIO)
+          * leaves a still-magic-valid but truncated list that the next boot
+@@ -618,14 +603,12 @@ void ksu_load_allow_list()
+ 		pr_info("load_allow_uid, name: %s, uid: %d, allow: %d\n", profile.key, profile.curr_uid, profile.allow_su);
+ 		ksu_set_app_profile(&profile);
+ 	}
+-	ksu_show_allow_list();
+ 	filp_close(fp, 0);
+ 	if (version < KSU_APP_PROFILE_VER)
+ 		ksu_persistent_allow_list();
+ 	return;
+ 
+ exit:
+-	ksu_show_allow_list();
+ 	filp_close(fp, 0);
+ }
+ 
+@@ -650,7 +633,6 @@ void ksu_prune_allowlist(bool (*is_uid_valid)(uid_t, char *, void *),
+         bool is_preserved_uid = uid == KSU_APP_PROFILE_PRESERVE_UID || uid == WEBVIEW_ZYGOTE_UID;
+         if (!is_preserved_uid && !is_uid_valid(uid, package, data)) {
+             modified = true;
+-            pr_info("prune uid: %d, package: %s\n", uid, package);
+             hlist_del_rcu(&np->list);
+             put_perm_data(np);
+             --allow_list_count;
+diff --git a/kernel/policy/allowlist.h b/kernel/policy/allowlist.h
+--- a/kernel/policy/allowlist.h
++++ b/kernel/policy/allowlist.h
+@@ -18,8 +18,6 @@ void ksu_allowlist_exit(void);
+ 
+ void ksu_load_allow_list(void);
+ 
+-void ksu_show_allow_list(void);
+-
+ // Check if the uid is in allow list
+ bool __ksu_is_allow_uid(uid_t uid);
+ #define ksu_is_allow_uid(uid) unlikely(__ksu_is_allow_uid(uid))

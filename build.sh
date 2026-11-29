@@ -26,6 +26,9 @@ KSU_VERSION_OVERRIDE="${KSU_VERSION_OVERRIDE:-33322}"
 KSU_VERSION_TAG_OVERRIDE="${KSU_VERSION_TAG_OVERRIDE:-v${KSUN_VER}-legacy-susfs}"
 KSU_COMMIT="465490a26667ba4cf00b3be975a7e28e53978829"
 KSU_PATCH="KernelSU-Next-susfs-2.4.0-uapi5.patch"
+# Applied after the glue: backport of the allowlist part of the log cleanup
+# from KernelSU-Next dev (b462d4c1). The glue itself carries the setresuid
+# part of that cleanup.
 
 DEFCONFIG="cepheus_defconfig"
 KERNEL_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -73,7 +76,7 @@ fi
 # if it is not applied yet; a checkout that neither matches nor accepts a patch
 # (for example one with a different SUSFS glue) is treated as modified, and the
 # build stops instead of changing it.
-KSU_PATCHES=("$KSU_PATCH")
+KSU_PATCHES=("$KSU_PATCH" KernelSU-Next-quiet-logs.patch)
 for P in "${KSU_PATCHES[@]}"; do
 	if git -C KernelSU-Next apply -R --check -p1 "$KERNEL_DIR/$P" 2>/dev/null; then
 		: # already applied
