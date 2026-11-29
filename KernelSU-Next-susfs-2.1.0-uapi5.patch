@@ -8,6 +8,10 @@ Takes only the CONFIG_KSU_SUSFS guarded parts of sidex15/KernelSU-Next
 d999a2af and applies them on top of official legacy 465490a2, so the
 kernel reports UAPI 5 and matches manager v3.4.1/v3.4.2.
 
+The routine handle_setresuid and manager messages are left out of
+ksu_handle_setresuid(), as in KernelSU-Next dev b462d4c1 (see
+KernelSU-Next-quiet-logs.patch).
+
 Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 ---
  kernel/Kbuild                  |  10 ++++
@@ -15,13 +19,13 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
  kernel/core/init.c             |   9 +++
  kernel/feature/kernel_umount.c |  14 ++++-
  kernel/feature/kernel_umount.h |   6 +-
- kernel/hook/setuid_hook.c      |  99 +++++++++++++++++++++++++++++++
+ kernel/hook/setuid_hook.c      | 100 ++++++++++++++++++++++++++++++-
  kernel/selinux/rules.c         |   8 +++
  kernel/selinux/selinux.c       |  96 ++++++++++++++++++++++++++++++
  kernel/selinux/selinux.h       |  13 ++++
  kernel/supercall/dispatch.c    |  35 +++++++++++
  kernel/supercall/supercall.c   | 100 +++++++++++++++++++++++++++++++
- 11 files changed, 491 insertions(+), 4 deletions(-)
+ 11 files changed, 490 insertions(+), 6 deletions(-)
 
 diff --git a/kernel/Kbuild b/kernel/Kbuild
 index e48222ee..0da4b7c0 100644
@@ -262,10 +266,10 @@ index e5448955..623976d9 100644
  // for the umount list
  struct mount_entry {
 diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
-index 3dddf937..68e2ebce 100644
+index 3dddf937..b42c39e2 100644
 --- a/kernel/hook/setuid_hook.c
 +++ b/kernel/hook/setuid_hook.c
-@@ -25,11 +25,86 @@
+@@ -25,12 +25,85 @@
  #include "hook/hook_manager.h"
  #include "feature/kernel_umount.h"
  #include "compat/kernel_compat.h"
@@ -335,6 +339,7 @@ index 3dddf937..68e2ebce 100644
  {
      // we rely on the fact that zygote always call setresuid(3) with same uids
  
+-    pr_info("handle_setresuid from %d to %d\n", old_uid, new_uid);
 +#ifdef CONFIG_KSU_SUSFS
 +    // We only interest in process spwaned by zygote
 +    if (!susfs_is_sid_equal(current_cred(), susfs_zygote_sid)) {
@@ -348,11 +353,15 @@ index 3dddf937..68e2ebce 100644
 +        goto do_umount;
 +    }
 +#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
-+
-     pr_info("handle_setresuid from %d to %d\n", old_uid, new_uid);
  
      if (unlikely(is_uid_manager(new_uid))) {
-@@ -51,6 +126,13 @@ int ksu_handle_setresuid(uid_t old_uid, uid_t new_uid)
+ 
+@@ -46,11 +119,17 @@ int ksu_handle_setresuid(uid_t old_uid, uid_t new_uid)
+         ksu_set_task_tracepoint_flag(current);
+ #endif
+ 
+-        pr_info("install fd for manager: %d\n", new_uid);
+         ksu_install_fd();
          return 0;
      }
  
@@ -366,7 +375,7 @@ index 3dddf937..68e2ebce 100644
      if (ksu_is_allow_uid_for_current(new_uid)) {
  #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0)
          if (current->seccomp.mode == SECCOMP_MODE_FILTER && current->seccomp.filter) {
-@@ -69,10 +151,27 @@ int ksu_handle_setresuid(uid_t old_uid, uid_t new_uid)
+@@ -69,10 +148,27 @@ int ksu_handle_setresuid(uid_t old_uid, uid_t new_uid)
  #endif
      }
  
