@@ -35,7 +35,8 @@ reVeniR 1.1 is 1.0 plus:
   legacy branch.
 - **A much cleaner kernel log:** false or needless messages, most of them
   about hardware the Mi 9 does not have, are gone, and the charger, battery,
-  touch and USB drivers no longer log their routine events.
+  touch, USB, audio and bus drivers and KernelSU-Next no longer log their
+  routine events.
 - **A fix for apps that hung while saving to the internal storage**, for
   example the MIUI camera when it saves a video.
 - **A fix for waking the phone by touch:** waking it from deep sleep with
@@ -118,6 +119,10 @@ display options.
   original file that was never released. The fix comes from the
   KernelSU-Next legacy branch. The SUSFS 2.4.0 builds already had it. The
   version numbers the kernel reports stay the same.
+- **Fewer log messages:** routine messages on every app start and the
+  allowlist printout at boot are left out, as upstream KernelSU and the
+  KernelSU-Next dev branch already do (see
+  [Cleaner kernel log](#cleaner-kernel-log)).
 
 ### Cleaner kernel log
 
@@ -185,12 +190,41 @@ display options.
   such lines. These are now debug messages. `finger down in the fod area`,
   the screen state changes and errors still appear. Suggested by a reVeniR
   tester.
-- **USB (dwc3-msm):** Xiaomi had turned all debug messages of the USB
-  controller driver into normal messages. On every wake-up from deep sleep
-  it logged about ten lines (`dwc3-msm PM suspend`, `dwc3-msm PM resume`,
-  `XCVR: …`, `Cable disconnected` and others); in an overnight test log
-  that was 2430 of 5973 lines. They are debug messages again, as in
-  LineageOS. USB itself is unchanged.
+- **USB (dwc3-msm, dwc3 gadget, configfs):** Xiaomi had turned all debug
+  messages of the USB controller and gadget drivers into normal messages.
+  On every wake-up from deep sleep the controller driver logged about ten
+  lines (`dwc3-msm PM suspend`, `dwc3-msm PM resume`, `XCVR: …`,
+  `Cable disconnected` and others); in an overnight test log that was 2430
+  of 5973 lines. The gadget driver added a `Clr_TRB ring of …` line for
+  every endpoint at boot, about 80 lines. They are debug messages again.
+  USB itself is unchanged.
+- **Speaker amplifier DSP (cs35l41):** every boot printed each coefficient,
+  memory region and sample rate of the speaker protection firmware
+  (`Coefficient type: …`, `ALSA control len: …`, `Set rate … to …` and
+  more), about 380 lines. The Cirrus driver printed its debug messages as
+  normal messages; they are debug messages again. The firmware version, the
+  speaker calibration value (`cal_z`) and errors still appear. Suggested by
+  a reVeniR tester.
+- **Ultrasound proximity sensor (Elliptic):** the audio service reads the
+  sensor's mixer settings at boot, and every read was logged as an error
+  (`elliptic_system_configuration_param_get: reg: …` and
+  `[ELUS] … get ELLIPTIC_SYSTEM_CONFIGURATION_CUSTOM_SETTING_…`), about 190
+  lines. These are now debug messages. Suggested by a reVeniR tester.
+- **Bus driver (msm_bus):** in the first second of boot, every successful
+  bus registration was logged as an error
+  (`register_client_adhoc:find path.src … dest …` and `Client handle …`),
+  about 150 lines. These are now debug messages; failed registrations are
+  still errors. Suggested by a reVeniR tester.
+- **Audio latency control:** at boot the log showed about 30 lines of
+  `msm_pcm_path_latency_ctl_get substream runtime not found`. That is the
+  normal answer while nothing plays, so it is now a debug message.
+  Suggested by a reVeniR tester.
+- **KernelSU-Next:** every app and service start logged
+  `KernelSU: handle_setresuid from … to …`, over 200 lines per boot alone,
+  and the allowlist was printed entry by entry at boot (`uid :…, allow: …`).
+  These lines are left out, as upstream KernelSU and the KernelSU-Next dev
+  branch already do; errors still appear. The SUSFS 2.4.0 builds did not
+  log the first one before either. Suggested by a reVeniR tester.
 
 Two messages still appear on crDroid, see
 [Known limitations](#known-limitations).
@@ -520,8 +554,9 @@ cd kernel_xiaomi_cepheus
 
 - The script fetches the matching KernelSU-Next commit and applies the
   patches of the branch: `KernelSU-Next-susfs-<version>-uapi5.patch` on the
-  SUSFS branches and `KernelSU-Next-file-wrapper-leak.patch` on the root-only
-  and SUSFS 2.1.0 branches. It applies each patch only once. If a
+  SUSFS branches, `KernelSU-Next-file-wrapper-leak.patch` on the root-only
+  and SUSFS 2.1.0 branches, and `KernelSU-Next-quiet-logs.patch` on all
+  branches. It applies each patch only once. If a
   `KernelSU-Next/` folder already exists at another commit, with a different
   patch, or with any other local change, the script stops and asks you to
   remove it. It never resets or deletes the folder itself.
