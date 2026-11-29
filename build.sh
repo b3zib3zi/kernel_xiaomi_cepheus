@@ -27,9 +27,9 @@ KSU_VERSION_OVERRIDE="${KSU_VERSION_OVERRIDE:-33315}"
 KSU_VERSION_TAG_OVERRIDE="${KSU_VERSION_TAG_OVERRIDE:-v3.4.0-legacy-susfs}"
 KSU_COMMIT="465490a26667ba4cf00b3be975a7e28e53978829"
 KSU_PATCH="KernelSU-Next-susfs-2.1.0-uapi5.patch"
-# Applied after the glue: backports of the file_wrapper reference fix (50b584bb)
-# and of the allowlist part of the log cleanup from KernelSU-Next dev
-# (b462d4c1). The glue itself carries the setresuid part of that cleanup.
+# Applied after the glue: backport of the file_wrapper reference fix (50b584bb)
+# and the log cleanup (allowlist part of KernelSU-Next dev b462d4c1, app
+# names kept out of the log). The glue itself carries the setresuid part.
 
 DEFCONFIG="cepheus_defconfig"
 KERNEL_DIR="$(cd "$(dirname "$0")" && pwd)"
