@@ -333,8 +333,6 @@ use on this phone. If your GApps package lets you choose its parts
 - **CoreGo and the Go apps** (GoogleGo, AssistantGo, MapsGo, NavigationGo,
   GalleryGo, GmailGo): made for low-RAM Android Go phones. In NikGapps,
   `CoreGo=0` alone does not skip them; set each one to 0.
-- **QuickAccessWallet:** with root, Google Wallet NFC payments usually fail
-  Play Integrity anyway.
 - **AICore:** Gemini Nano does not run on the Snapdragon 855. It only takes
   up space.
 - **GooglePersonalSafety:** car crash detection only works on Pixel phones.
