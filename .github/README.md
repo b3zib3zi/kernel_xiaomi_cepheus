@@ -62,6 +62,15 @@ reVeniR 1.2 is 1.1 plus these changes:
   as "nothing left to free" and closed an app, even with plenty of room left
   in the compressed swap (zram). These passes no longer count. If reclaiming
   really gets stuck, Simple LMK still steps in as before.
+- **Fixes for the memory manager (MGLRU) from newer kernels.** Ten fixes
+  and two small improvements from upstream Linux, adapted to this kernel.
+  Reclaim no longer stalls when a driver needs memory from the low 1.5 GB
+  of RAM and the oldest pages sit above it. Reclaim without disk access
+  (for example while the system checks its own files) frees cached files
+  first instead of app memory, which could not go to zram there. When
+  only dirty files are left to free, the kernel starts writing them back.
+  And when there is no old memory left to free, reclaim sorts the pages
+  by age right away instead of skipping a round.
 - **The optional anti-flicker mode is fixed.** It stays off by default; see
   [Anti-flicker](#anti-flicker-optional-off-by-default) for what it does
   and how to turn it on.
@@ -643,6 +652,7 @@ adapted to the 4.14 code.
 - Since 1.2: the memory bus floors that the ROM's power HAL sets apply again
 - Since 1.2: reclaim passes of the memory manager (MGLRU) that check no pages
   no longer make Simple LMK close apps
+- Since 1.2: ten MGLRU fixes and two small improvements from newer kernels
 - Since 1.2: the anti-flicker mode no longer changes the brightness while it
   is off, and no longer leaves the picture darkened after a jump to high
   brightness
