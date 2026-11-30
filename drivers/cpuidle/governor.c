@@ -107,6 +107,15 @@ int cpuidle_governor_latency_req(unsigned int cpu)
 	struct device *device = get_cpu_device(cpu);
 	int device_req = dev_pm_qos_raw_read_value(device);
 
+	/*
+	 * On this kernel a device resume latency of 0 means "no constraint"
+	 * (PM_QOS_RESUME_LATENCY_DEFAULT_VALUE, see also the menu governor),
+	 * and every CPU device exposes 0 by default. Taking it as a real limit
+	 * would keep the CPUs in their shallowest idle state.
+	 */
+	if (!device_req)
+		return global_req;
+
 	return device_req < global_req ? device_req : global_req;
 }
 EXPORT_SYMBOL_GPL(cpuidle_governor_latency_req);
