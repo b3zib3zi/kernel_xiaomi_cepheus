@@ -5,7 +5,6 @@
 
 #include <linux/linkage.h>
 #include <asm/assembler.h>
-#include <linux/version.h>
 /**
  * _lz4_decompress_asm: The fast LZ4 decompression, lz4 decompression algothrim asm
  * routine,support Huawei EROFS filesystem striving for maximum decompression speed.
@@ -40,13 +39,13 @@
 #define save_dst		x15
 #define save_src		x16
 #define offset_src_ptr		x17
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 0))
+/*
+ * x6 is free here: the routine takes its arguments in x0-x5. Don't use
+ * x18, the platform register: this kernel builds with -ffixed-x18, and
+ * the shadow call stack keeps its pointer there.
+ */
 #define w_tmp_match_length	w6
 #define tmp_match_length	x6
-#else
-#define w_tmp_match_length	w18
-#define tmp_match_length	x18
-#endif
 
 /* x3 >= x4 src overflow */
 .macro check_src_overflow
