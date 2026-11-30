@@ -121,6 +121,10 @@ struct scan_control {
 	unsigned int memcgs_need_aging:1;
 	unsigned int memcgs_need_swapping:1;
 	unsigned int memcgs_avoid_swapping:1;
+
+	/* file pages taken and dirty ones not queued for writeback yet */
+	unsigned long lru_gen_file_taken;
+	unsigned long lru_gen_unqueued_dirty;
 #endif
 
 	/* Incremented by the number of inactive pages that were scanned */
@@ -4038,6 +4042,7 @@ static bool sort_page(struct lruvec *lruvec, struct page *page, struct scan_cont
 		      int tier_idx)
 {
 	bool success;
+	bool dirty, writeback;
 	int gen = page_lru_gen(page);
 	int type = page_is_file_cache(page);
 	int zone = page_zonenum(page);
@@ -4087,8 +4092,16 @@ static bool sort_page(struct lruvec *lruvec, struct page *page, struct scan_cont
 		return true;
 	}
 
-	if (PageLocked(page) || PageWriteback(page) ||
-	    (type == LRU_GEN_FILE && PageDirty(page))) {
+	dirty = PageDirty(page);
+	writeback = PageWriteback(page);
+	if (type == LRU_GEN_FILE && dirty) {
+		sc->lru_gen_file_taken += delta;
+		if (!writeback)
+			sc->lru_gen_unqueued_dirty += delta;
+	}
+
+	if (PageLocked(page) || writeback ||
+	    (type == LRU_GEN_FILE && dirty)) {
 		gen = page_inc_gen(lruvec, page, true);
 		list_move(&page->lru, &lrugen->lists[gen][type][zone]);
 		return true;
@@ -4189,6 +4202,8 @@ static int scan_pages(struct lruvec *lruvec, struct scan_control *sc,
 	}
 	__count_memcg_events(memcg, item, isolated);
 	__count_memcg_events(memcg, PGREFILL, sorted);
+	if (type == LRU_GEN_FILE)
+		sc->lru_gen_file_taken += isolated;
 
 	/*
 	 * There might not be eligible pages due to reclaim_idx, may_unmap and
@@ -4303,6 +4318,7 @@ static int evict_pages(struct lruvec *lruvec, struct scan_control *sc, int swapp
 	LIST_HEAD(list);
 	struct page *page;
 	enum vm_event_item item;
+	struct reclaim_stat stat;
 	struct lru_gen_mm_walk *walk;
 	struct mem_cgroup *memcg = lruvec_memcg(lruvec);
 	struct pglist_data *pgdat = lruvec_pgdat(lruvec);
@@ -4322,7 +4338,8 @@ static int evict_pages(struct lruvec *lruvec, struct scan_control *sc, int swapp
 	if (list_empty(&list))
 		return scanned;
 
-	reclaimed = shrink_page_list(&list, pgdat, sc, 0, NULL, false);
+	reclaimed = shrink_page_list(&list, pgdat, sc, 0, &stat, false);
+	sc->lru_gen_unqueued_dirty += stat.nr_unqueued_dirty;
 
 	/*
 	 * To avoid livelock, don't add rejected pages back to the same lists
@@ -4425,6 +4442,9 @@ static unsigned long lru_gen_shrink_lruvec(struct lruvec *lruvec, struct scan_co
 	if (current_is_kswapd())
 		current->reclaim_state->mm_walk = &pgdat->mm_walk;
 
+	sc->lru_gen_file_taken = 0;
+	sc->lru_gen_unqueued_dirty = 0;
+
 	while (true) {
 		int delta;
 		int swappiness;
@@ -4461,6 +4481,14 @@ static unsigned long lru_gen_shrink_lruvec(struct lruvec *lruvec, struct scan_co
 	if (!swapped)
 		sc->memcgs_need_swapping = false;
 done:
+	/*
+	 * If too many file pages in the oldest generation can't be evicted
+	 * because they are dirty, wake up the flushers.
+	 */
+	if (sc->lru_gen_unqueued_dirty &&
+	    sc->lru_gen_unqueued_dirty == sc->lru_gen_file_taken)
+		wakeup_flusher_threads(0, WB_REASON_VMSCAN);
+
 	if (current_is_kswapd())
 		current->reclaim_state->mm_walk = NULL;
 
