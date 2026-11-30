@@ -14,11 +14,60 @@ was released as REVENIR.
 
 **[Download the latest release](https://github.com/b3zib3zi/kernel_xiaomi_cepheus/releases)**
 
-> ✅ reVeniR 1.1 is a stable release. All six builds have been tested and
-> boot. As with any kernel, keep a backup of your current boot image before
-> you flash.
+> 🧪 This branch holds **reVeniR 1.1.1**, which is in testing. There is no
+> 1.1.1 release yet; the current stable release is 1.1, built from the
+> `revenir-1.1-*` branches. As with any kernel, keep a backup of your current
+> boot image before you flash.
 
 ---
+
+## What's new in 1.1.1
+
+reVeniR 1.1.1 is 1.1 plus one change in the scheduler:
+
+- **CPU limits per app group (uclamp) now work.** Android sorts every task
+  into a group: the app on screen (`top-app`), other visible apps and
+  services (`foreground`), apps in the background (`background`) and
+  background system services (`system-background`). The kernel can give
+  each group a floor and a ceiling for the CPU performance its tasks ask
+  for. In 1.1 these settings sat on the wrong kernel interface (the cpuset
+  controller instead of the cpu controller), so the floor and the ceiling
+  never reached the scheduler. Now they do, and the kernel sets defaults
+  tuned for the Mi 9.
+
+Everything else stays as in 1.1.
+
+1.1.1 is tested in three builds: Android 14/15 root only
+(`revenir-1.1.1-a15`), Android 16 root only (`revenir-1.1.1-a16`) and
+Android 16 with SUSFS 2.4.0 (`revenir-1.1.1-a16-susfs-2.4.0`).
+
+### Scheduler (uclamp)
+
+| Group | What runs there | Min | Max |
+|---|---|---|---|
+| `top-app` | the app on screen | 10% | max |
+| `foreground` | other visible apps, foreground services, SurfaceFlinger, audio | 10% | max |
+| `background` | apps in the background | 0% | 20% |
+| `system-background` | system services in the background | 0% | 20% |
+| `camera-daemon` | camera services | 0% | 50% |
+
+The values are shares of the fastest core. A little core of the Mi 9
+reaches about 30% of it, and a task only fits on a little core below about
+24%. The 10% floor for the app on screen therefore still lets its threads
+run on the little cores, while the scheduler keeps preferring the big and
+idle cores for it, as in 1.1. Background work is capped at 20%, which keeps
+it on the little cores and leaves the big cores to the app you are using.
+
+The kernel sets these values once, when Android creates the groups at boot.
+You can read and change them in `/dev/cpuctl/<group>/`:
+
+```sh
+su -c 'cat /dev/cpuctl/top-app/cpu.uclamp.min /dev/cpuctl/top-app/cpu.uclamp.max'
+su -c 'echo 15 > /dev/cpuctl/top-app/cpu.uclamp.min'
+```
+
+A change lasts until the next reboot, and `max` means no ceiling. If you
+test 1.1.1, please report how battery life and smoothness compare with 1.1.
 
 ## What's new in 1.1
 
@@ -424,6 +473,8 @@ show the current rate (Developer options → Show refresh rate).
 - OpenELA LTS **4.14.357** merged into REVUELTO
 - Built with **clang 19** and ThinLTO
 - **GPU**: frequency/voltage table based on InfiniR, up to **765 MHz**
+- **Scheduler**: CPU limits per app group (uclamp) with defaults tuned for
+  the Mi 9, since 1.1.1 (see [Scheduler (uclamp)](#scheduler-uclamp))
 - **Display**: optional refresh rate from 66 to 90 Hz, not recommended
   because it can damage the panel
   (see [Display refresh rate](#display-refresh-rate-optional-not-recommended))
@@ -486,6 +537,8 @@ adapted to the 4.14 code.
 - Since 1.1: a much cleaner kernel log
 - Since 1.1: waking the phone by touch no longer sets off a burst of touch
   interrupts (fts_521)
+- Since 1.1.1: the uclamp settings of the app groups reach the scheduler
+  (see [What's new in 1.1.1](#whats-new-in-111))
 
 ## Known limitations
 
