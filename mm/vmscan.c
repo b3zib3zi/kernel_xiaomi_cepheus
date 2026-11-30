@@ -3838,6 +3838,10 @@ static bool age_lruvec(struct lruvec *lruvec, struct scan_control *sc,
 	if (!mem_cgroup_online(memcg))
 		nr_to_scan++;
 
+	/* at the default priority, only age if there is nothing left to evict */
+	if (sc->priority == DEF_PRIORITY && min_seq[!swappiness] + MIN_NR_GENS <= max_seq)
+		need_aging = false;
+
 	if (nr_to_scan && need_aging && (!mem_cgroup_low(NULL, memcg) || sc->memcg_low_reclaim))
 		try_to_inc_max_seq(lruvec, max_seq, sc, swappiness, false);
 
@@ -3856,20 +3860,21 @@ static void lru_gen_age_node(struct pglist_data *pgdat, struct scan_control *sc)
 	VM_BUG_ON(!current_is_kswapd());
 
 	/*
-	 * To reduce the chance of going into the aging path or swapping, which
-	 * can be costly, optimistically skip them unless their corresponding
-	 * flags were cleared in the eviction path. This improves the overall
-	 * performance when multiple memcgs are available.
+	 * To reduce the chance of swapping, which can be costly, optimistically
+	 * avoid it unless the corresponding flag was cleared in the eviction
+	 * path. The aging is not skipped here: it only helped fairness among
+	 * memcgs, and with CONFIG_MEMCG off there is a single lruvec per node,
+	 * so skipping just delayed the aging by one round. age_lruvec()
+	 * decides whether the lruvec needs aging.
 	 */
 	if (!sc->memcgs_need_aging) {
 		sc->memcgs_need_aging = true;
 		sc->memcgs_avoid_swapping = !sc->memcgs_need_swapping;
 		sc->memcgs_need_swapping = true;
-		return;
+	} else {
+		sc->memcgs_need_swapping = true;
+		sc->memcgs_avoid_swapping = true;
 	}
-
-	sc->memcgs_need_swapping = true;
-	sc->memcgs_avoid_swapping = true;
 
 	current->reclaim_state->mm_walk = &pgdat->mm_walk;
 
