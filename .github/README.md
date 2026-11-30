@@ -37,9 +37,12 @@ reVeniR 1.1.1 is 1.1 plus one change in the scheduler:
 
 Everything else stays as in 1.1.
 
-1.1.1 is tested in three builds: Android 14/15 root only
-(`revenir-1.1.1-a15`), Android 16 root only (`revenir-1.1.1-a16`) and
-Android 16 with SUSFS 2.4.0 (`revenir-1.1.1-a16-susfs-2.4.0`).
+1.1.1 is tested in four builds:
+
+| Android | Root only | With SUSFS 2.4.0 |
+|---|---|---|
+| 14 / 15 | `revenir-1.1.1-a15` | `revenir-1.1.1-a15-susfs-2.4.0` |
+| 16 | `revenir-1.1.1-a16` | `revenir-1.1.1-a16-susfs-2.4.0` |
 
 ### Scheduler (uclamp)
 
