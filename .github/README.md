@@ -51,6 +51,13 @@ the interrupt balancing:
   fixed upstream by its author Sultan Alsawaf, put every movable interrupt
   on the list of the last CPU, so the balancer moved little or nothing.
   Busy interrupts are now spread over the cores again.
+- **App launches get the memory boost of the ROM again.** The ROM's power
+  HAL raises the minimum speed of the memory bus (DDR) when an app starts
+  and while you touch the screen. In 1.1 the kernel's own boost for the
+  same bus dropped those requests; now the higher of the two applies.
+- **The optional anti-flicker mode is fixed.** It stays off by default; see
+  [Anti-flicker](#anti-flicker-optional-off-by-default) for what it does
+  and how to turn it on.
 
 Everything else stays as in 1.1.
 
@@ -519,6 +526,35 @@ show the current rate (Developer options → Show refresh rate).
 > shows that no frames are lost. It does not show that the rate is safe for
 > the panel. Higher rates also use a bit more battery.
 
+## Anti-flicker (optional, off by default)
+
+At low brightness the AMOLED panel of the Mi 9 dims by switching its pixels
+on and off quickly (PWM). Some people notice this as flicker or eye strain.
+reVeniR includes an anti-flicker mode (exposure adjustment) that works like
+DC dimming: in the lower half of the brightness range the panel keeps the
+brightness of the middle step, and the picture is darkened through the
+display's colour correction instead.
+
+It is **off by default**, and crDroid has no switch for it. To turn it on
+until the next reboot:
+
+```sh
+su -c 'echo 1 > /sys/devices/platform/soc/soc:qcom,dsi-display-primary/msm_fb_ea_enable'
+```
+
+`echo 0` turns it off again, and `cat` on the same file shows whether it is
+on (`1`) or off (`0`). Keep in mind:
+
+- It uses the same colour correction as Night Light and colour modes, so
+  these may not apply at low brightness while it is on.
+- Dark greys and colours look less accurate at low brightness.
+- While the fingerprint area lights up, the mode pauses and comes back
+  afterwards.
+
+In 1.2 the mode only touches the brightness while it is on, switching it
+no longer races with brightness changes, and a jump from low to high
+brightness no longer leaves the picture darkened.
+
 ## Features
 
 ### Base
@@ -530,6 +566,8 @@ show the current rate (Developer options → Show refresh rate).
 - **Display**: optional refresh rate from 66 to 90 Hz, not recommended
   because it can damage the panel
   (see [Display refresh rate](#display-refresh-rate-optional-not-recommended))
+- **Display**: optional anti-flicker mode at low brightness, off by default
+  (see [Anti-flicker](#anti-flicker-optional-off-by-default))
 
 ### Root
 - **KernelSU-Next legacy**, built into the kernel
@@ -595,6 +633,10 @@ adapted to the 4.14 code.
   is awake
 - Since 1.2: the interrupt balancer (SBalance) spreads busy interrupts over
   the cores again
+- Since 1.2: the memory bus floors that the ROM's power HAL sets apply again
+- Since 1.2: the anti-flicker mode no longer changes the brightness while it
+  is off, and no longer leaves the picture darkened after a jump to high
+  brightness
 
 ## Known limitations
 
