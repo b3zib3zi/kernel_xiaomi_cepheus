@@ -5396,9 +5396,18 @@ static bool shrink_node(pg_data_t *pgdat, struct scan_control *sc)
 		 * making the cost model (i.e. scan:free) different from that
 		 * of LRU.
 		 */
-		vmpressure(sc->gfp_mask, sc->target_mem_cgroup, true,
-			   sc->nr_scanned - nr_scanned,
-			   sc->nr_reclaimed - nr_reclaimed, sc->order);
+		/*
+		 * With the multi-gen LRU a pass can end without scanning
+		 * anything because the aging was deferred: at DEF_PRIORITY, or
+		 * to lru_gen_age_node() when called from kswapd. That doesn't
+		 * mean nothing is reclaimable, so don't let vmpressure take it
+		 * as 100% pressure. If reclaim really gets stuck, the priority
+		 * drops and vmpressure_prio() reports critical pressure.
+		 */
+		if (!lru_gen_enabled() || sc->nr_scanned - nr_scanned)
+			vmpressure(sc->gfp_mask, sc->target_mem_cgroup, true,
+				   sc->nr_scanned - nr_scanned,
+				   sc->nr_reclaimed - nr_reclaimed, sc->order);
 
 		if (reclaim_state) {
 			sc->nr_reclaimed += reclaim_state->reclaimed_slab;
