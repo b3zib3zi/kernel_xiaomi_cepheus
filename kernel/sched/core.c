@@ -8551,20 +8551,30 @@ struct uclamp_assist_param {
 };
 
 /*
- * Tuned for cepheus: a little core tops out at about 30% of the largest
- * capacity, and with the 20% margin a task only fits on it below about
- * 24%. top-app gets a small floor that still fits on a little core,
- * foreground is not capped since SurfaceFlinger and audio run there, and
- * background work is capped to what a little core can take.
+ * Tuned for cepheus, where a little core tops out at about 30% of the
+ * largest capacity and, with the 20% margin, a task only fits on it below
+ * about 24%.
+ *
+ * top-app: boosted and latency_sensitive already steer it to the big
+ *   cores; the floor only adds a small minimum frequency.
+ * foreground: neither floor nor cap; SurfaceFlinger, audio and foreground
+ *   services run here, and a floor would keep the clock up during
+ *   screen-off playback.
+ * background, restricted: capped at 23%, the highest value that still
+ *   fits on a little core. A little core can then still run at about 96%
+ *   of its top frequency, but the work no longer pulls up the big cores.
+ * system-background: system services; they may use the big cores, at a
+ *   reduced frequency.
+ * camera-daemon: not capped, camera work is short and latency critical.
  */
 static const struct uclamp_assist_param uclamp_assist_params[] = {
 	{ "top-app",		10, 100, 1, 1 },
-	{ "foreground",		10, 100, 0, 0 },
-	{ "background",		 0,  20, 0, 0 },
-	{ "system-background",	 0,  20, 0, 0 },
-	{ "camera-daemon",	 0,  50, 0, 0 },
-	{ "display",		20, 100, 1, 0 },
-	{ "restricted",		 0,  30, 0, 0 },
+	{ "foreground",		 0, 100, 0, 0 },
+	{ "background",		 0,  23, 0, 0 },
+	{ "system-background",	 0,  35, 0, 0 },
+	{ "camera-daemon",	 0, 100, 0, 0 },
+	{ "display",		10, 100, 1, 0 },
+	{ "restricted",		 0,  23, 0, 0 },
 };
 
 static void uclamp_assist_set(struct task_group *tg, enum uclamp_id clamp_id,
