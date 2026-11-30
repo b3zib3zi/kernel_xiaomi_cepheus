@@ -4437,8 +4437,15 @@ static long get_nr_to_scan(struct lruvec *lruvec, struct scan_control *sc, bool 
 	if (!*need_aging)
 		return nr_to_scan;
 
-	/* skip the aging path at the default priority */
-	if (priority == DEF_PRIORITY)
+	/*
+	 * Skip the aging path at the default priority, unless the target isn't
+	 * met yet and there is nothing left to evict: then the pass would scan
+	 * nothing and the reclaimer would only waste a round until the
+	 * priority drops.
+	 */
+	if (priority == DEF_PRIORITY &&
+	    (sc->nr_reclaimed - reclaimed >= sc->nr_to_reclaim ||
+	     min_seq[!can_swap] + MIN_NR_GENS <= max_seq))
 		goto done;
 
 	/* leave the work to lru_gen_age_node() */
