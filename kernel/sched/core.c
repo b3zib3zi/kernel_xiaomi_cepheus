@@ -8541,11 +8541,6 @@ static u64 cpu_uclamp_boost_read_u64(struct cgroup_subsys_state *css,
  * Default uclamp settings for the Android cpu cgroups. They are applied
  * once, when a group with one of these names is created, and can still be
  * changed afterwards through its cpu.uclamp.* files.
- *
- * On sm8150 a little core reaches only about 30% of the capacity scale, so
- * a top-app minimum above roughly 24% would keep every top-app thread off
- * the little cores. foreground holds SurfaceFlinger and audio and is not
- * capped; background work is limited to about what a little core delivers.
  */
 struct uclamp_assist_param {
 	const char	*name;
@@ -8555,11 +8550,18 @@ struct uclamp_assist_param {
 	unsigned int	boosted;
 };
 
+/*
+ * Tuned for cepheus: a little core tops out at about 30% of the largest
+ * capacity, and with the 20% margin a task only fits on it below about
+ * 24%. top-app gets a small floor that still fits on a little core,
+ * foreground is not capped since SurfaceFlinger and audio run there, and
+ * background work is capped to what a little core can take.
+ */
 static const struct uclamp_assist_param uclamp_assist_params[] = {
 	{ "top-app",		10, 100, 1, 1 },
 	{ "foreground",		10, 100, 0, 0 },
-	{ "background",		 0,  30, 0, 0 },
-	{ "system-background",	 0,  30, 0, 0 },
+	{ "background",		 0,  20, 0, 0 },
+	{ "system-background",	 0,  20, 0, 0 },
 	{ "camera-daemon",	 0,  50, 0, 0 },
 	{ "display",		20, 100, 1, 0 },
 	{ "restricted",		 0,  30, 0, 0 },
