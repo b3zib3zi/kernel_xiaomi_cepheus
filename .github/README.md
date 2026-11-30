@@ -46,17 +46,26 @@ Android 16 with SUSFS 2.4.0 (`revenir-1.1.1-a16-susfs-2.4.0`).
 | Group | What runs there | Min | Max |
 |---|---|---|---|
 | `top-app` | the app on screen | 10% | max |
-| `foreground` | other visible apps, foreground services, SurfaceFlinger, audio | 10% | max |
-| `background` | apps in the background | 0% | 20% |
-| `system-background` | system services in the background | 0% | 20% |
-| `camera-daemon` | camera services | 0% | 50% |
+| `foreground` | other visible apps, foreground services, SurfaceFlinger, audio | 0% | max |
+| `background` | apps in the background | 0% | 23% |
+| `system-background` | system services in the background | 0% | 35% |
+| `camera-daemon` | camera services | 0% | max |
 
 The values are shares of the fastest core. A little core of the Mi 9
 reaches about 30% of it, and a task only fits on a little core below about
-24%. The 10% floor for the app on screen therefore still lets its threads
-run on the little cores, while the scheduler keeps preferring the big and
-idle cores for it, as in 1.1. Background work is capped at 20%, which keeps
-it on the little cores and leaves the big cores to the app you are using.
+24%.
+
+- **top-app** stays boosted and latency sensitive, as in 1.1, so the
+  scheduler puts the app on screen on the big cores first. The 10% floor
+  only adds a small minimum clock.
+- **foreground** has neither a floor nor a cap. Without a floor, music or
+  navigation with the screen off does not keep the clock up.
+- **background** is capped at 23%, the highest value that still fits on a
+  little core. A little core can still run at about 96% of its top clock
+  for it, but background work no longer pulls up the big cores.
+- **system-background** holds system services. Its cap of 35% lets them use
+  the big cores, at a reduced clock.
+- **camera-daemon** is not capped.
 
 The kernel sets these values once, when Android creates the groups at boot.
 You can read and change them in `/dev/cpuctl/<group>/`:
