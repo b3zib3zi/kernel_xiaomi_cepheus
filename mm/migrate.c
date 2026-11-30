@@ -688,6 +688,8 @@ void migrate_page_states(struct page *newpage, struct page *page)
 
 	if (page_is_young(page))
 		set_page_young(newpage);
+
+	page_migrate_refs(newpage, page);
 	if (page_is_idle(page))
 		set_page_idle(newpage);
 
