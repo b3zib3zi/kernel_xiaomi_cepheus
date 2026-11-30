@@ -30,10 +30,10 @@ reVeniR 1.1.1 is 1.1 plus one change in the scheduler:
   services (`foreground`), apps in the background (`background`) and
   background system services (`system-background`). The kernel can give
   each group a floor and a ceiling for the CPU performance its tasks ask
-  for. In 1.1 these settings sat on the wrong kernel interface (the cpuset
-  controller instead of the cpu controller), so the floor and the ceiling
-  never reached the scheduler. Now they do, and the kernel sets defaults
-  tuned for the Mi 9.
+  for. In 1.1 the floor and the ceiling never reached the scheduler. On
+  crDroid, Android keeps these groups in `/dev/stune`, which this kernel
+  only provided as placeholders. These groups now carry the uclamp
+  settings, and the kernel sets defaults tuned for the Mi 9.
 
 Everything else stays as in 1.1.
 
@@ -67,16 +67,32 @@ reaches about 30% of it, and a task only fits on a little core below about
   the big cores, at a reduced clock.
 - **camera-daemon** is not capped.
 
+A value only applies if the ROM creates that group. crDroid has no
+`system-background` group in `/dev/stune`, so system services stay
+unlimited there.
+
 The kernel sets these values once, when Android creates the groups at boot.
-You can read and change them in `/dev/cpuctl/<group>/`:
+You can read and change them in `/dev/stune/<group>/`:
 
 ```sh
-su -c 'cat /dev/cpuctl/top-app/cpu.uclamp.min /dev/cpuctl/top-app/cpu.uclamp.max'
-su -c 'echo 15 > /dev/cpuctl/top-app/cpu.uclamp.min'
+su -c 'cat /dev/stune/top-app/schedtune.uclamp.min /dev/stune/top-app/schedtune.uclamp.max'
+su -c 'echo 15 > /dev/stune/top-app/schedtune.uclamp.min'
 ```
 
-A change lasts until the next reboot, and `max` means no ceiling. If you
-test 1.1.1, please report how battery life and smoothness compare with 1.1.
+A change lasts until the next reboot, and `max` means no ceiling. ROMs that
+put their tasks into the cpu groups instead get the same values in
+`/dev/cpuctl/<group>/cpu.uclamp.*`; a task in a cpu group takes the values
+of that group. To see which groups your ROM uses:
+
+```sh
+su -c 'cat /proc/$(pidof com.android.systemui)/cgroup'
+```
+
+A line like `schedtune:/foreground` means the `/dev/stune` groups are in
+use; `cpu:/` means the task is in no cpu group.
+
+If you test 1.1.1, please report how battery life and smoothness compare
+with 1.1.
 
 ## What's new in 1.1
 
