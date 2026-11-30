@@ -23,8 +23,7 @@ was released as REVENIR.
 
 ## What's new in 1.2
 
-reVeniR 1.2 is 1.1 plus changes in the scheduler, the CPU idle states and
-the interrupt balancing:
+reVeniR 1.2 is 1.1 plus these changes:
 
 - **CPU limits per app group (uclamp) now work.** Android sorts every task
   into a group: the app on screen (`top-app`), other visible apps and
@@ -55,6 +54,14 @@ the interrupt balancing:
   HAL raises the minimum speed of the memory bus (DDR) when an app starts
   and while you touch the screen. In 1.1 the kernel's own boost for the
   same bus dropped those requests; now the higher of the two applies.
+- **Fewer apps are closed in the background without need.** When memory
+  runs short and reclaiming it does not keep up, the kernel's low memory
+  killer (Simple LMK) closes a background app. The kernel's memory manager
+  (MGLRU) can end a reclaim pass without checking a single page, because it
+  sorts the pages by age only in a later pass. Simple LMK read such a pass
+  as "nothing left to free" and closed an app, even with plenty of room left
+  in the compressed swap (zram). These passes no longer count. If reclaiming
+  really gets stuck, Simple LMK still steps in as before.
 - **The optional anti-flicker mode is fixed.** It stays off by default; see
   [Anti-flicker](#anti-flicker-optional-off-by-default) for what it does
   and how to turn it on.
@@ -125,8 +132,8 @@ su -c 'cat /proc/$(pidof com.android.systemui)/cgroup'
 A line like `schedtune:/foreground` means the `/dev/stune` groups are in
 use; `cpu:/` means the task is in no cpu group.
 
-If you test 1.2, please report how battery life and smoothness compare
-with 1.1.
+If you test 1.2, please report how battery life, smoothness and how long
+apps stay open in the background compare with 1.1.
 
 ## What's new in 1.1
 
@@ -634,6 +641,8 @@ adapted to the 4.14 code.
 - Since 1.2: the interrupt balancer (SBalance) spreads busy interrupts over
   the cores again
 - Since 1.2: the memory bus floors that the ROM's power HAL sets apply again
+- Since 1.2: reclaim passes of the memory manager (MGLRU) that check no pages
+  no longer make Simple LMK close apps
 - Since 1.2: the anti-flicker mode no longer changes the brightness while it
   is off, and no longer leaves the picture darkened after a jump to high
   brightness
