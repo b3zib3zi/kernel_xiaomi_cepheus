@@ -28,6 +28,8 @@
 #include "exposure_adjustment.h"
 
 static bool pcc_backlight_enable = false;
+/* A dimming PCC (coefficient below the maximum) is applied */
+static bool pcc_dimmed = false;
 static u32 last_level = ELVSS_OFF_THRESHOLD;
 
 static int ea_panel_send_pcc(u32 bl_lvl)
@@ -90,6 +92,8 @@ static int ea_panel_send_pcc(u32 bl_lvl)
 	rc = sde_cp_crtc_set_property(crtc, prop, blob->base.id);
 	if (rc) {
 		pr_debug("DSPP: Cannot set PCC: %d.\n", rc);
+	} else {
+		pcc_dimmed = ea_coeff != EXPOSURE_ADJUSTMENT_MAX;
 	}
 
 	/*
@@ -107,18 +111,26 @@ bool ea_panel_is_enabled(void)
 	return pcc_backlight_enable;
 }
 
+/* Only changes the setting; the next backlight update applies it. */
+void ea_panel_set_enabled(bool enable)
+{
+	pcc_backlight_enable = enable;
+}
+
+/* Called with panel->panel_lock held and the panel on. */
 void ea_panel_mode_ctrl(struct dsi_panel *panel, bool enable)
 {
-	if (pcc_backlight_enable != enable) {
-		pcc_backlight_enable = enable;
-		pr_debug("Recover backlight level = %d\n", last_level);
+	if (pcc_backlight_enable == enable)
+		return;
+
+	pcc_backlight_enable = enable;
+	pr_debug("Recover backlight level = %d\n", last_level);
+	/*
+	 * Resend the last level: dsi_panel_set_backlight() dims through the
+	 * PCC, or takes the dimming back, as the new setting asks.
+	 */
+	if (last_level)
 		dsi_panel_set_backlight(panel, last_level);
-		if (!enable) {
-			ea_panel_send_pcc(ELVSS_OFF_THRESHOLD);
-		}
-	} else if (last_level == 0 && !pcc_backlight_enable) {
-		ea_panel_send_pcc(ELVSS_OFF_THRESHOLD);
-	}
 }
 
 u32 ea_panel_calc_backlight(u32 bl_lvl)
@@ -130,7 +142,15 @@ u32 ea_panel_calc_backlight(u32 bl_lvl)
 			pr_debug("ERROR: Failed to send PCC\n");
 
 		return ELVSS_OFF_THRESHOLD;
-	} else {
-		return bl_lvl;
 	}
+
+	/*
+	 * Above the threshold, or with exposure adjustment off, the panel
+	 * dims itself. Take back a dimming PCC that is still applied, or a
+	 * jump from a low to a high level would keep the picture darkened.
+	 */
+	if (pcc_dimmed && bl_lvl != 0)
+		ea_panel_send_pcc(ELVSS_OFF_THRESHOLD);
+
+	return bl_lvl;
 }

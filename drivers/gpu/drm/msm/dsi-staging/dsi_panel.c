@@ -812,8 +812,15 @@ int dsi_panel_set_backlight(struct dsi_panel *panel, u32 bl_lvl)
 	pr_debug("backlight type:%d lvl:%d\n", bl->type, bl_lvl);
 
 #ifdef CONFIG_EXPOSURE_ADJUSTMENT
+	/*
+	 * With exposure adjustment on, keep the panel at least at twice its
+	 * minimum level and dim below the threshold through the PCC. With it
+	 * off (the default), the level passes through as it is.
+	 */
+	if (bl_lvl > 0 && ea_panel_is_enabled() && bl_lvl < bl_dc_min)
+		bl_lvl = bl_dc_min;
 	if (bl_lvl > 0)
-		bl_lvl = ea_panel_calc_backlight(bl_lvl < bl_dc_min ? bl_dc_min : bl_lvl);
+		bl_lvl = ea_panel_calc_backlight(bl_lvl);
 #endif
 
 	switch (bl->type) {
@@ -3690,12 +3697,26 @@ static ssize_t mdss_fb_set_ea_enable(struct device *dev,
 {
 	u32 ea_enable;
 
+	if (!set_panel)
+		return -ENODEV;
+
 	if (sscanf(buf, "%d", &ea_enable) != 1) {
 		pr_debug("sccanf buf error!\n");
 		return len;
 	}
 
-	ea_panel_mode_ctrl(set_panel, ea_enable != 0);
+	/*
+	 * Switching resends the backlight, so do it under the panel lock, as
+	 * dsi_display_set_backlight() does, and only while the panel is on.
+	 * While it is off, only the setting changes; the next backlight
+	 * update applies it.
+	 */
+	mutex_lock(&set_panel->panel_lock);
+	if (dsi_panel_initialized(set_panel))
+		ea_panel_mode_ctrl(set_panel, ea_enable != 0);
+	else
+		ea_panel_set_enabled(ea_enable != 0);
+	mutex_unlock(&set_panel->panel_lock);
 
 	return len;
 }
@@ -4858,6 +4879,7 @@ int dsi_panel_apply_hbm_mode(struct dsi_panel *panel)
 	enum dsi_cmd_set_type type;
 	int rc;
 
+	mutex_lock(&panel->panel_lock);
 	if (panel->hbm_mode >= 0 &&
 		panel->hbm_mode < ARRAY_SIZE(type_map)) {
 #ifdef CONFIG_EXPOSURE_ADJUSTMENT
@@ -4874,7 +4896,6 @@ int dsi_panel_apply_hbm_mode(struct dsi_panel *panel)
 		type = type_map[0];
 	}
 
-	mutex_lock(&panel->panel_lock);
 	rc = dsi_panel_tx_cmd_set(panel, type);
 	mutex_unlock(&panel->panel_lock);
 
