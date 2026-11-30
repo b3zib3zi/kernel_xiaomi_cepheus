@@ -8605,9 +8605,9 @@ struct uclamp_assist_param {
  * foreground: neither floor nor cap; SurfaceFlinger, audio and foreground
  *   services run here, and a floor would keep the clock up during
  *   screen-off playback.
- * background, restricted: capped at 23%, the highest value that still
- *   fits on a little core. A little core can then still run at about 96%
- *   of its top frequency, but the work no longer pulls up the big cores.
+ * background: capped at 23%, the highest value that still fits on a
+ *   little core. A little core can then still run at about 96% of its top
+ *   frequency, but the work no longer pulls up the big cores.
  * system-background: system services; they may use the big cores, at a
  *   reduced frequency.
  * camera-daemon: not capped, camera work is short and latency critical.
@@ -8618,8 +8618,6 @@ static const struct uclamp_assist_param uclamp_assist_params[] = {
 	{ "background",		 0,  23, 0, 0 },
 	{ "system-background",	 0,  35, 0, 0 },
 	{ "camera-daemon",	 0, 100, 0, 0 },
-	{ "display",		10, 100, 1, 0 },
-	{ "restricted",		 0,  23, 0, 0 },
 };
 
 /* Defaults for a newly created group, NULL for the root group */
