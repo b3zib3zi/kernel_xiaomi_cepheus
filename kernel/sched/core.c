@@ -8211,11 +8211,18 @@ cpu_cgroup_css_alloc(struct cgroup_subsys_state *parent_css)
 	return &tg->css;
 }
 
+#ifdef CONFIG_UCLAMP_ASSIST
+static bool uclamp_assist_apply(struct cgroup_subsys_state *css);
+#endif
+
 /* Expose task group only after completing cgroup initialization */
 static int cpu_cgroup_css_online(struct cgroup_subsys_state *css)
 {
 	struct task_group *tg = css_tg(css);
 	struct task_group *parent = css_tg(css->parent);
+#ifdef CONFIG_UCLAMP_ASSIST
+	bool assisted = false;
+#endif
 
 	if (parent)
 		sched_online_group(tg, parent);
@@ -8224,9 +8231,17 @@ static int cpu_cgroup_css_online(struct cgroup_subsys_state *css)
 	/* Propagate the effective uclamp value for the new group */
 	mutex_lock(&uclamp_mutex);
 	rcu_read_lock();
+#ifdef CONFIG_UCLAMP_ASSIST
+	assisted = uclamp_assist_apply(css);
+#endif
 	cpu_util_update_eff(css);
 	rcu_read_unlock();
 	mutex_unlock(&uclamp_mutex);
+#ifdef CONFIG_UCLAMP_ASSIST
+	/* Same as a write to the cpu.uclamp.* files */
+	if (assisted)
+		static_branch_enable(&sched_uclamp_used);
+#endif
 #endif
 
 	return 0;
@@ -8521,50 +8536,67 @@ static u64 cpu_uclamp_boost_read_u64(struct cgroup_subsys_state *css,
 	return (u64) tg->boosted;
 }
 
-/* Wrappers for the above {read, write, show} functions */
-int cpu_uclamp_min_show_wrapper(struct seq_file *sf, void *v)
+#ifdef CONFIG_UCLAMP_ASSIST
+/*
+ * Default uclamp settings for the Android cpu cgroups. They are applied
+ * once, when a group with one of these names is created, and can still be
+ * changed afterwards through its cpu.uclamp.* files.
+ */
+struct uclamp_assist_param {
+	const char	*name;
+	unsigned int	min_pct;
+	unsigned int	max_pct;
+	unsigned int	latency_sensitive;
+	unsigned int	boosted;
+};
+
+static const struct uclamp_assist_param uclamp_assist_params[] = {
+	{ "top-app",		35, 100, 1, 1 },
+	{ "foreground",		10,  30, 0, 0 },
+	{ "background",		10,  40, 0, 0 },
+	{ "system-background",	 0,  30, 0, 0 },
+	{ "camera-daemon",	 0,  50, 0, 0 },
+	{ "display",		20, 100, 1, 0 },
+	{ "restricted",		 0,  30, 0, 0 },
+};
+
+static void uclamp_assist_set(struct task_group *tg, enum uclamp_id clamp_id,
+			      unsigned int pct)
 {
-	return cpu_uclamp_min_show(sf, v);
-}
-int cpu_uclamp_max_show_wrapper(struct seq_file *sf, void *v)
-{
-	return cpu_uclamp_max_show(sf, v);
+	unsigned int util = DIV_ROUND_CLOSEST(pct * SCHED_CAPACITY_SCALE, 100);
+
+	uclamp_se_set(&tg->uclamp_req[clamp_id], util, false);
+	tg->uclamp_pct[clamp_id] = pct * POW10(UCLAMP_PERCENT_SHIFT);
 }
 
-ssize_t cpu_uclamp_min_write_wrapper(struct kernfs_open_file *of,
-                               char *buf, size_t nbytes,
-                               loff_t off)
+/* Called with uclamp_mutex held, before the effective clamps are updated */
+static bool uclamp_assist_apply(struct cgroup_subsys_state *css)
 {
-	return cpu_uclamp_min_write(of, buf, nbytes, off);
-}
-ssize_t cpu_uclamp_max_write_wrapper(struct kernfs_open_file *of,
-                               char *buf, size_t nbytes,
-                               loff_t off)
-{
-	return cpu_uclamp_max_write(of, buf, nbytes, off);
-}
+	struct task_group *tg = css_tg(css);
+	const char *name;
+	int i;
 
-int cpu_uclamp_ls_write_u64_wrapper(struct cgroup_subsys_state *css,
-                              struct cftype *cftype, u64 ls)
-{
-	return cpu_uclamp_ls_write_u64(css, cftype, ls);
-}
-u64 cpu_uclamp_ls_read_u64_wrapper(struct cgroup_subsys_state *css,
-                             struct cftype *cft)
-{
-	return cpu_uclamp_ls_read_u64(css, cft);
-}
+	/* The root group comes online before it has a kernfs node */
+	if (!css->parent || !css->cgroup->kn)
+		return false;
 
-int cpu_uclamp_boost_write_u64_wrapper(struct cgroup_subsys_state *css,
-                              struct cftype *cftype, u64 boost)
-{
-	return cpu_uclamp_boost_write_u64(css, cftype, boost);
+	name = css->cgroup->kn->name;
+	for (i = 0; i < ARRAY_SIZE(uclamp_assist_params); i++) {
+		const struct uclamp_assist_param *p = &uclamp_assist_params[i];
+
+		if (strcmp(name, p->name))
+			continue;
+
+		uclamp_assist_set(tg, UCLAMP_MIN, p->min_pct);
+		uclamp_assist_set(tg, UCLAMP_MAX, p->max_pct);
+		tg->latency_sensitive = p->latency_sensitive;
+		tg->boosted = p->boosted;
+		return true;
+	}
+
+	return false;
 }
-u64 cpu_uclamp_boost_read_u64_wrapper(struct cgroup_subsys_state *css,
-                             struct cftype *cft)
-{
-	return cpu_uclamp_boost_read_u64(css, cft);
-}
+#endif /* CONFIG_UCLAMP_ASSIST */
 #endif /* CONFIG_UCLAMP_TASK_GROUP */
 
 #ifdef CONFIG_FAIR_GROUP_SCHED
@@ -8895,6 +8927,32 @@ static struct cftype cpu_files[] = {
 		.name = "rt_period_us",
 		.read_u64 = cpu_rt_period_read_uint,
 		.write_u64 = cpu_rt_period_write_uint,
+	},
+#endif
+#ifdef CONFIG_UCLAMP_TASK_GROUP
+	{
+		.name = "uclamp.min",
+		.flags = CFTYPE_NOT_ON_ROOT,
+		.seq_show = cpu_uclamp_min_show,
+		.write = cpu_uclamp_min_write,
+	},
+	{
+		.name = "uclamp.max",
+		.flags = CFTYPE_NOT_ON_ROOT,
+		.seq_show = cpu_uclamp_max_show,
+		.write = cpu_uclamp_max_write,
+	},
+	{
+		.name = "uclamp.latency_sensitive",
+		.flags = CFTYPE_NOT_ON_ROOT,
+		.read_u64 = cpu_uclamp_ls_read_u64,
+		.write_u64 = cpu_uclamp_ls_write_u64,
+	},
+	{
+		.name = "uclamp.boosted",
+		.flags = CFTYPE_NOT_ON_ROOT,
+		.read_u64 = cpu_uclamp_boost_read_u64,
+		.write_u64 = cpu_uclamp_boost_write_u64,
 	},
 #endif
 	{ }	/* Terminate */
