@@ -14,16 +14,17 @@ was released as REVENIR.
 
 **[Download the latest release](https://github.com/b3zib3zi/kernel_xiaomi_cepheus/releases)**
 
-> 🧪 This branch holds **reVeniR 1.1.1**, which is in testing. There is no
-> 1.1.1 release yet; the current stable release is 1.1, built from the
+> 🧪 This branch holds **reVeniR 1.2**, which is in testing. There is no
+> 1.2 release yet; the current stable release is 1.1, built from the
 > `revenir-1.1-*` branches. As with any kernel, keep a backup of your current
 > boot image before you flash.
 
 ---
 
-## What's new in 1.1.1
+## What's new in 1.2
 
-reVeniR 1.1.1 is 1.1 plus one change in the scheduler:
+reVeniR 1.2 is 1.1 plus changes in the scheduler, the CPU idle states and
+the interrupt balancing:
 
 - **CPU limits per app group (uclamp) now work.** Android sorts every task
   into a group: the app on screen (`top-app`), other visible apps and
@@ -34,15 +35,38 @@ reVeniR 1.1.1 is 1.1 plus one change in the scheduler:
   crDroid, Android keeps these groups in `/dev/stune`, which this kernel
   only provided as placeholders. These groups now carry the uclamp
   settings, and the kernel sets defaults tuned for the Mi 9.
+- **Idle CPU cores sleep deeper while the phone is awake.** When a core
+  has nothing to do, the idle governor (TEO) can use the deep idle state
+  (rail-pc) again, and the shared system cache (LLCC) can then be powered
+  down as well. In 1.1 the kernel read the "no latency limit" value of the cores
+  as a limit of 0 µs, so every core stayed in the lightest state (WFI)
+  whenever the phone was awake. Deep sleep with the phone suspended was
+  not affected. TEO now also chooses the idle state from the time until
+  the next timer at that moment, not from the previous idle period.
+  Touch, GPU, display, storage, USB and the ROM's power HAL still keep the
+  cores in the light state when they need fast wake-ups. This should help
+  battery life with the screen on and while the phone stays awake with the
+  screen off, for example for music or navigation.
+- **The interrupt balancer (SBalance) works as intended.** A missing line,
+  fixed upstream by its author Sultan Alsawaf, put every movable interrupt
+  on the list of the last CPU, so the balancer moved little or nothing.
+  Busy interrupts are now spread over the cores again.
 
 Everything else stays as in 1.1.
 
-1.1.1 is tested in four builds:
+To see whether the cores use the deep idle state, look at the usage
+counters; `rail-pc` should grow while the phone is awake:
+
+```sh
+su -c 'for c in 0 4 7; do d=/sys/devices/system/cpu/cpu$c/cpuidle; echo "cpu$c $(cat $d/state0/desc)=$(cat $d/state0/usage) $(cat $d/state1/desc)=$(cat $d/state1/usage)"; done'
+```
+
+1.2 is tested in four builds:
 
 | Android | Root only | With SUSFS 2.4.0 |
 |---|---|---|
-| 14 / 15 | `revenir-1.1.1-a15` | `revenir-1.1.1-a15-susfs-2.4.0` |
-| 16 | `revenir-1.1.1-a16` | `revenir-1.1.1-a16-susfs-2.4.0` |
+| 14 / 15 | `revenir-1.2-a15` | `revenir-1.2-a15-susfs-2.4.0` |
+| 16 | `revenir-1.2-a16` | `revenir-1.2-a16-susfs-2.4.0` |
 
 ### Scheduler (uclamp)
 
@@ -94,7 +118,7 @@ su -c 'cat /proc/$(pidof com.android.systemui)/cgroup'
 A line like `schedtune:/foreground` means the `/dev/stune` groups are in
 use; `cpu:/` means the task is in no cpu group.
 
-If you test 1.1.1, please report how battery life and smoothness compare
+If you test 1.2, please report how battery life and smoothness compare
 with 1.1.
 
 ## What's new in 1.1
@@ -502,7 +526,7 @@ show the current rate (Developer options → Show refresh rate).
 - Built with **clang 19** and ThinLTO
 - **GPU**: frequency/voltage table based on InfiniR, up to **765 MHz**
 - **Scheduler**: CPU limits per app group (uclamp) with defaults tuned for
-  the Mi 9, since 1.1.1 (see [Scheduler (uclamp)](#scheduler-uclamp))
+  the Mi 9, since 1.2 (see [Scheduler (uclamp)](#scheduler-uclamp))
 - **Display**: optional refresh rate from 66 to 90 Hz, not recommended
   because it can damage the panel
   (see [Display refresh rate](#display-refresh-rate-optional-not-recommended))
@@ -565,8 +589,12 @@ adapted to the 4.14 code.
 - Since 1.1: a much cleaner kernel log
 - Since 1.1: waking the phone by touch no longer sets off a burst of touch
   interrupts (fts_521)
-- Since 1.1.1: the uclamp settings of the app groups reach the scheduler
-  (see [What's new in 1.1.1](#whats-new-in-111))
+- Since 1.2: the uclamp settings of the app groups reach the scheduler
+  (see [What's new in 1.2](#whats-new-in-12))
+- Since 1.2: idle CPU cores use the deep idle state again while the phone
+  is awake
+- Since 1.2: the interrupt balancer (SBalance) spreads busy interrupts over
+  the cores again
 
 ## Known limitations
 
