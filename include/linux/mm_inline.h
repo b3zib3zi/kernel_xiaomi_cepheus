@@ -183,6 +183,11 @@ static inline void lru_gen_update_size(struct lruvec *lruvec, struct page *page,
 	VM_BUG_ON(lru_gen_is_active(lruvec, old_gen) && !lru_gen_is_active(lruvec, new_gen));
 }
 
+static inline void page_clear_lru_refs(struct page *page)
+{
+	set_mask_bits(&page->flags, LRU_REFS_MASK | LRU_REFS_FLAGS, 0);
+}
+
 static inline bool lru_gen_add_page(struct lruvec *lruvec, struct page *page, bool reclaiming)
 {
 	int gen;
@@ -214,6 +219,13 @@ static inline bool lru_gen_add_page(struct lruvec *lruvec, struct page *page, bo
 		new_flags = old_flags = READ_ONCE(page->flags);
 		VM_BUG_ON_PAGE(new_flags & LRU_GEN_MASK, page);
 
+		/*
+		 * Reset the tier of an activated page. Don't clear
+		 * PG_workingset here because it can affect PSI accounting if
+		 * the activation is due to workingset refault.
+		 */
+		if (new_flags & BIT(PG_active))
+			new_flags &= ~(LRU_REFS_MASK | BIT(PG_referenced));
 		/* see the comment on MIN_NR_GENS */
 		new_flags &= ~(LRU_GEN_MASK | BIT(PG_active));
 		new_flags |= (gen + 1UL) << LRU_GEN_PGOFF;
