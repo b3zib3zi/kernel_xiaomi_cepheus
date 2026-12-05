@@ -71,6 +71,17 @@ reVeniR 1.2 is 1.1 plus these changes:
   only dirty files are left to free, the kernel starts writing them back.
   And when there is no old memory left to free, reclaim sorts the pages
   by age right away instead of skipping a round.
+- **Scheduled power-on through the RTC alarm.**
+  `/sys/class/rtc/rtc0/wakealarm` now exists, so a root script can set the
+  alarm of the phone's real-time clock, which can also switch the phone on
+  again after it was powered off. The alarm itself already worked; the
+  driver just marked the clock as a wake-up source too late, after the
+  kernel had decided not to create the file. Suggested by a reVeniR tester.
+- **Less noise in the kernel log with mobile data.** The power controller
+  mailbox (RPMH) logged `TCS Busy, retrying RPMH message send` every time a
+  request had to wait for a free slot and was sent again, often hundreds of
+  thousands of times within a few hours. This is now a debug message; real
+  send errors are still logged.
 - **The optional anti-flicker mode is fixed.** It stays off by default; see
   [Anti-flicker](#anti-flicker-optional-off-by-default) for what it does
   and how to turn it on.
@@ -340,6 +351,13 @@ display options.
   (`register_client_adhoc:find path.src … dest …` and `Client handle …`),
   about 150 lines. These are now debug messages; failed registrations are
   still errors. Suggested by a reVeniR tester.
+- **Power controller mailbox (RPMH), since 1.2:** with mobile data the log
+  filled with `TCS Busy, retrying RPMH message send` and
+  `chan_tcs_write: … callbacks suppressed`; two testers' logs counted
+  hundreds of thousands within a few hours of awake time. The message only
+  meant that a request waited for a free slot and was sent again right
+  away. It is now a debug message; real send errors
+  (`Error sending RPMH message`) are still logged.
 - **Audio latency control:** at boot the log showed about 30 lines of
   `msm_pcm_path_latency_ctl_get substream runtime not found`. That is the
   normal answer while nothing plays, so it is now a debug message.
@@ -653,6 +671,9 @@ adapted to the 4.14 code.
 - Since 1.2: reclaim passes of the memory manager (MGLRU) that check no pages
   no longer make Simple LMK close apps
 - Since 1.2: ten MGLRU fixes and two small improvements from newer kernels
+- Since 1.2: `/sys/class/rtc/rtc0/wakealarm` is available for a scheduled
+  power-on
+- Since 1.2: the RPMH mailbox no longer logs every busy retry as an error
 - Since 1.2: the anti-flicker mode no longer changes the brightness while it
   is off, and no longer leaves the picture darkened after a jump to high
   brightness
