@@ -358,6 +358,15 @@ display options.
   meant that a request waited for a free slot and was sent again right
   away. It is now a debug message; real send errors
   (`Error sending RPMH message`) are still logged.
+- **Charging with Quick Charge 3, since 1.2:** while a QC3 charger was
+  plugged in, the charger fine-tuned the voltage in small steps, and every
+  step logged several lines: the voltage pulses, `APSD_STATUS`,
+  `apsd-done rising; HVDCP3 detected`, `TYPE_C_MODE_CFG_REG`, the charge
+  pump's `capacity: … batt_temp: …` and `current vote is now …`. One
+  tester's log counted more than 13,000 of these lines in about half an
+  hour of charging. They are now debug messages; the charger's error
+  messages are unchanged, and its own lines can be turned back on through
+  `/sys/module/qpnp_smb5/parameters/debug_mask`.
 - **Audio latency control:** at boot the log showed about 30 lines of
   `msm_pcm_path_latency_ctl_get substream runtime not found`. That is the
   normal answer while nothing plays, so it is now a debug message.
@@ -674,6 +683,7 @@ adapted to the 4.14 code.
 - Since 1.2: `/sys/class/rtc/rtc0/wakealarm` is available for a scheduled
   power-on
 - Since 1.2: the RPMH mailbox no longer logs every busy retry as an error
+- Since 1.2: charging with Quick Charge 3 no longer floods the kernel log
 - Since 1.2: the anti-flicker mode no longer changes the brightness while it
   is off, and no longer leaves the picture darkened after a jump to high
   brightness
