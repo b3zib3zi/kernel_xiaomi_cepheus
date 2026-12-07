@@ -82,6 +82,12 @@ reVeniR 1.2 is 1.1 plus these changes:
   request had to wait for a free slot and was sent again, often hundreds of
   thousands of times within a few hours. This is now a debug message; real
   send errors are still logged.
+- **Per-app battery statistics get the CPU times they need.** To work out
+  how much battery each app used, Android reads how long every app ran on
+  the CPU at each clock speed (`/proc/uid_time_in_state` and three related
+  files). This kernel did not provide them, so Android had no per-speed
+  CPU times for the apps and estimated their share less precisely. They
+  are now available, as in the LineageOS and crDroid kernels.
 - **The optional anti-flicker mode is fixed.** It stays off by default; see
   [Anti-flicker](#anti-flicker-optional-off-by-default) for what it does
   and how to turn it on.
@@ -684,6 +690,8 @@ adapted to the 4.14 code.
   power-on
 - Since 1.2: the RPMH mailbox no longer logs every busy retry as an error
 - Since 1.2: charging with Quick Charge 3 no longer floods the kernel log
+- Since 1.2: the per-app CPU time files that Android's battery statistics
+  read (`/proc/uid_time_in_state` and others) are available
 - Since 1.2: the anti-flicker mode no longer changes the brightness while it
   is off, and no longer leaves the picture darkened after a jump to high
   brightness
