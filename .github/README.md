@@ -82,12 +82,31 @@ reVeniR 1.2 is 1.1 plus these changes:
   request had to wait for a free slot and was sent again, often hundreds of
   thousands of times within a few hours. This is now a debug message; real
   send errors are still logged.
+- **Less noise in the kernel log when the screen turns on or off.** The
+  touch driver, the speaker amplifier and the ultrasound proximity sensor
+  logged dozens of routine lines every time, for example
+  `fts_mode_handler: Sense ON`, `crus_afe_port_start` and
+  `Opened device elliptic0`. In one tester's log they made up almost half
+  of the kernel log. These are now debug messages; errors are still
+  logged. See [Cleaner kernel log](#cleaner-kernel-log).
 - **Per-app battery statistics get the CPU times they need.** To work out
   how much battery each app used, Android reads how long every app ran on
   the CPU at each clock speed (`/proc/uid_time_in_state` and three related
   files). This kernel did not provide them, so Android had no per-speed
   CPU times for the apps and estimated their share less precisely. They
   are now available, as in the LineageOS and crDroid kernels.
+- **The touch controller is reset only once when the screen turns on.**
+  The display reports "screen on" twice in a row. If the second report
+  came in while the touch driver was still resetting the touch controller
+  for the first one, the driver reset it a second time. Touch is now ready
+  about 25 ms sooner after the screen turns on.
+- **The kernel names the wake-up source that stops sleep correctly.** When
+  a wake-up source keeps the phone from going to sleep, the kernel records
+  its name as the reason (`Abort: …` in the kernel log and in
+  `/sys/kernel/wakeup_reasons/last_resume_reason`). It used the name as a
+  format string, so a name containing `%` came out wrong: the mobile data
+  driver's `rmnet_ipa%d` appeared as `rmnet_ipa1`. The name is now
+  recorded as it is.
 - **The optional anti-flicker mode is fixed.** It stays off by default; see
   [Anti-flicker](#anti-flicker-optional-off-by-default) for what it does
   and how to turn it on.
@@ -329,9 +348,9 @@ display options.
   with the screen off (`gesture event data`, `fod report`), every screen on
   and off (`fts_drm_state_chg_callback: val:…`, `fts_secure_stop …`) and
   every time it turned its interrupt off or on. A 15-minute test log had 766
-  such lines. These are now debug messages. `finger down in the fod area`,
-  the screen state changes and errors still appear. Suggested by a reVeniR
-  tester.
+  such lines. These are now debug messages. Errors still appear; the
+  messages on every screen on and off followed in 1.2 (see below).
+  Suggested by a reVeniR tester.
 - **USB (dwc3-msm, dwc3 gadget, configfs):** Xiaomi had turned all debug
   messages of the USB controller and gadget drivers into normal messages.
   On every wake-up from deep sleep the controller driver logged about ten
@@ -373,6 +392,19 @@ display options.
   hour of charging. They are now debug messages; the charger's error
   messages are unchanged, and its own lines can be turned back on through
   `/sys/module/qpnp_smb5/parameters/debug_mask`.
+- **Screen on and off, since 1.2:** every time the screen turned on or off,
+  the touch driver logged its mode changes (`fts_mode_handler: Screen ON...`,
+  `Sense ON`, `Sense OFF by FOD`, `fts_fod_status_store`,
+  `FB_BLANK_UNBLANK`, `finger down in the fod area`,
+  `System resetting...`), the speaker amplifier its port and clock settings
+  (`[CSPL] crus_afe_port_start`, `cs35l41_codec_set_sysclk`), the audio DSP
+  driver the missing calibration of two audio ports
+  (`afe_get_cal_topology_id: cal_type … not initialized for this port …`,
+  `send_afe_cal_type cal_block not found!!`) and the ultrasound proximity
+  sensor its device and port messages (`[ELUS] … Opened device elliptic0`,
+  `ultrasound_rx_port: enable=0 ret=0`, `process_diagnostics_msg()`). In a
+  tester's log covering 76 minutes of awake time, that was 3453 of 7383
+  lines. They are now debug messages; errors are still logged.
 - **Audio latency control:** at boot the log showed about 30 lines of
   `msm_pcm_path_latency_ctl_get substream runtime not found`. That is the
   normal answer while nothing plays, so it is now a debug message.
@@ -692,6 +724,11 @@ adapted to the 4.14 code.
 - Since 1.2: charging with Quick Charge 3 no longer floods the kernel log
 - Since 1.2: the per-app CPU time files that Android's battery statistics
   read (`/proc/uid_time_in_state` and others) are available
+- Since 1.2: the touch, speaker amplifier and ultrasound drivers no longer
+  log routine lines on every screen on and off
+- Since 1.2: the touch controller is reset only once when the screen turns on
+- Since 1.2: the name of a wake-up source that stops sleep is recorded
+  correctly, also when it contains `%`
 - Since 1.2: the anti-flicker mode no longer changes the brightness while it
   is off, and no longer leaves the picture darkened after a jump to high
   brightness
