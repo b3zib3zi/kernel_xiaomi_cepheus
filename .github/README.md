@@ -113,6 +113,10 @@ reVeniR 1.2 is 1.1 plus these changes:
 
 Everything else stays as in 1.1.
 
+This README also has a new section on the optional
+[dtbo add-ons and KernelSU modules](#add-ons-and-modules-optional) that fix
+a few things on the crDroid side.
+
 To see whether the cores use the deep idle state, look at the usage
 counters; `rail-pc` should grow while the phone is awake:
 
@@ -548,6 +552,55 @@ The zips contain **no dtbo**, your current dtbo stays untouched.
 Older managers will not work correctly: the SUSFS builds report KernelSU UAPI 5,
 which manager v3.4.0 does not support.
 
+## Add-ons and modules (optional)
+
+A few problems on crDroid come from the ROM itself, from its dtbo or its
+SELinux policy, so a kernel cannot fix them. These optional add-ons and
+modules fix them on the ROM side. They are separate downloads on the
+[releases page](https://github.com/b3zib3zi/kernel_xiaomi_cepheus/releases)
+and work with any kernel, not only with reVeniR.
+
+### dtbo add-ons
+
+A dtbo add-on replaces the ROM's dtbo (the device tree overlay). Flash it in
+your recovery or sideload it, like a kernel zip. A ROM update writes its own
+dtbo again, so flash the add-on again after every ROM update. The add-ons
+are made for the dtbo of **crDroid 11 and 12**, not for crDroid 10.
+
+| Add-on | What it does |
+|---|---|
+| **4000 mAh battery** (add-on 1.0) | Tells the battery fuel gauge that the phone has a 4000 mAh replacement battery instead of the stock 3300 mAh (`qcom,nom-batt-capacity-mah`). Nothing else in the dtbo changes. A second zip restores the stock dtbo. |
+| **Thermal fix** (add-on 1.1, 3300 or 4000 mAh) | Removes the two adc-tm errors at every boot (see [Known limitations](#known-limitations)): it adds the missing `wp_therm` channel, which then reports its temperature, and switches off the pm8150l temperature monitor, whose three inputs have no sensor on the Mi 9. One zip keeps the stock 3300 mAh battery setting, the other contains the 4000 mAh setting of add-on 1.0. |
+| **Restore stock** (add-on 1.1) | Writes the original crDroid dtbo back (3300 mAh). |
+
+- Use a 4000 mAh zip only with a replacement battery of about 4000 mAh.
+  With the original battery the percentage would be wrong.
+- The installers only replace a dtbo they know, read it back after
+  writing, and change nothing on any other dtbo. Add-on 1.1 knows the
+  crDroid stock dtbo, add-on 1.0 and its own dtbos. Add-on 1.0 only knows
+  the stock dtbo and its own, so to go back from 1.1 to 1.0, restore the
+  stock dtbo first.
+
+### KernelSU modules
+
+The modules fix three things in crDroid's own configuration. Each one is
+available on its own, and all three come as one package. Install a module
+in the KernelSU-Next manager (Modules, then Install) and reboot. Its
+description in the manager then shows whether it is active. Removing a
+module undoes its change after the next reboot.
+
+| Module | What it fixes | crDroid |
+|---|---|---|
+| **Light sensor** | The sensor service (`sscrpcd`) could not read the screen brightness, which the light sensor under the display uses (`apps_std_fopen_with_env failed with 0x2 for /sys/class/backlight/panel0-backlight/brightness`). crDroid's SELinux policy blocks the way to the file. The module adds one SELinux rule for the same access LineageOS allows. | 11, 12 |
+| **Kernel wakelocks** | Android's suspend service could not read eight kernel wakeup sources (NFC, touch, wireless charging, charge pump, Qnovo, audio codec). Their wakelocks were missing from the battery statistics, and logcat showed `Permission denied` for them, about 1200 lines a day in one log. The module gives them the `sysfs_wakeup` label at every boot, as LineageOS does. | 11, 12 |
+| **Screen-off fingerprint** | On crDroid 12 the fingerprint no longer unlocks while the screen is off: two settings that Android 16 needs for it are not set. The module sets them and starts the doze mode at every screen off, so it also works without the always-on display. After the first boot, the switch under Settings → Security → Device unlock decides. | 12 only |
+| **crDroid fixes** (package) | All three in one module. It replaces the single modules, which are removed at the next reboot, and skips the fingerprint part before crDroid 12. | 11, 12 |
+
+The modules are tested on crDroid 12. crDroid 11 shows the same light
+sensor and wakelock errors and has the same SELinux policy for them, and so
+does crDroid 10; the modules are not tested there yet. If a crDroid update
+fixes one of these issues, the module is no longer needed.
+
 ## Display refresh rate (optional, not recommended)
 
 > ⛔ **Not recommended.** Every rate above 60 Hz overclocks the display panel
@@ -747,14 +800,16 @@ adapted to the 4.14 code.
   temperature monitors at ADC channels the Mi 9 does not define, so four
   sensors (wp_therm, cam_therm0, cam_therm1, pa_therm1) have no value.
   Nothing on the phone uses them and nothing is throttled because of it.
-  The kernel zips do not ship a dtbo, so the optional
-  [dtbo add-on 1.1](https://github.com/b3zib3zi/kernel_xiaomi_cepheus/releases)
-  for crDroid 11 and 12 fixes both messages instead. It adds the missing
-  wp_therm channel, which then reports the temperature, and switches off the
-  pm8150l monitor: its three inputs have no sensor on the Mi 9 (set up as in
-  Xiaomi's own kernel, they read -40 °C). The add-on comes with the stock
-  3300 mAh or the 4000 mAh battery setting, and a third zip restores the
-  stock dtbo. A ROM update writes its own dtbo again.
+  The kernel zips do not ship a dtbo, so the optional thermal fix add-on
+  for crDroid 11 and 12 fixes both messages instead (see
+  [Add-ons and modules](#add-ons-and-modules-optional)). The pm8150l
+  monitor stays off there: its three inputs have no sensor on the Mi 9
+  (set up as in Xiaomi's own kernel, they read -40 °C).
+- **Some crDroid issues are on the ROM side.** The light sensor cannot read
+  the screen brightness, eight kernel wakelocks are missing from the
+  battery statistics, and on crDroid 12 the fingerprint does not unlock
+  with the screen off. Optional KernelSU modules fix them (see
+  [Add-ons and modules](#add-ons-and-modules-optional)).
 - **SUSFS 2.4.0 is the newer port.** Not included: the experimental SELinux
   hiding of SUSFS (KernelSU-Next's own selinux_hide is used instead) and the
   kallsyms filter (kallsyms is off anyway). open_redirect does not work on
