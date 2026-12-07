@@ -703,14 +703,21 @@ adapted to the 4.14 code.
   how far a chip can be undervolted differs from phone to phone. If you see
   graphics glitches, freezes that recover after a few seconds, or reboots
   under GPU load, please report it with a log (see below).
-- **Two adc-tm messages remain on crDroid.** Every boot logs
+- **Two adc-tm messages on crDroid come from the ROM's dtbo.** Every boot
+  logs
   `qcom,adc-tm: probe of c440000.qcom,spmi:qcom,pm8150b@2:adc_tm@3500 failed with error -22`
-  and the same line for `pm8150l@4`. They come from the ROM's dtbo, not from
-  the kernel: it points the two temperature monitors at ADC channels the
-  Mi 9 does not define, so four sensors (wp_therm, cam_therm0, cam_therm1,
-  pa_therm1) have no value. Nothing on the phone uses them and nothing is
-  throttled because of it. The fix belongs in the ROM's device tree; the
-  kernel zips do not ship a dtbo.
+  and the same line for `pm8150l@4`. The ROM's dtbo points the two
+  temperature monitors at ADC channels the Mi 9 does not define, so four
+  sensors (wp_therm, cam_therm0, cam_therm1, pa_therm1) have no value.
+  Nothing on the phone uses them and nothing is throttled because of it.
+  The kernel zips do not ship a dtbo, so the optional
+  [dtbo add-on 1.1](https://github.com/b3zib3zi/kernel_xiaomi_cepheus/releases)
+  for crDroid 11 and 12 fixes both messages instead. It adds the missing
+  wp_therm channel, which then reports the temperature, and switches off the
+  pm8150l monitor: its three inputs have no sensor on the Mi 9 (set up as in
+  Xiaomi's own kernel, they read -40 °C). The add-on comes with the stock
+  3300 mAh or the 4000 mAh battery setting, and a third zip restores the
+  stock dtbo. A ROM update writes its own dtbo again.
 - **SUSFS 2.4.0 is the newer port.** Not included: the experimental SELinux
   hiding of SUSFS (KernelSU-Next's own selinux_hide is used instead) and the
   kallsyms filter (kallsyms is off anyway). open_redirect does not work on
