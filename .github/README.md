@@ -30,10 +30,11 @@ reVeniR 1.2 is 1.1 plus these changes:
   services (`foreground`), apps in the background (`background`) and
   background system services (`system-background`). The kernel can give
   each group a floor and a ceiling for the CPU performance its tasks ask
-  for. In 1.1 the floor and the ceiling never reached the scheduler. On
-  crDroid, Android keeps these groups in `/dev/stune`, which this kernel
-  only provided as placeholders. These groups now carry the uclamp
-  settings, and the kernel sets defaults tuned for the Mi 9.
+  for. In 1.1 the floor and the ceiling never reached the scheduler. They
+  now work in both places where crDroid keeps these groups: the cpu groups
+  (`/dev/cpuctl`) on crDroid 12, and the schedtune groups (`/dev/stune`)
+  on crDroid 11, which this kernel only provided as placeholders. The
+  kernel sets defaults tuned for the Mi 9.
 - **Idle CPU cores sleep deeper while the phone is awake.** When a core
   has nothing to do, the idle governor (TEO) can use the deep idle state
   (rail-pc) again, and the shared system cache (LLCC) can then be powered
@@ -87,8 +88,9 @@ reVeniR 1.2 is 1.1 plus these changes:
   logged dozens of routine lines every time, for example
   `fts_mode_handler: Sense ON`, `crus_afe_port_start` and
   `Opened device elliptic0`. In one tester's log they made up almost half
-  of the kernel log. These are now debug messages; errors are still
-  logged. See [Cleaner kernel log](#cleaner-kernel-log).
+  of the kernel log. These are now debug messages, and the two port
+  messages of the speaker amplifier are gone; errors are still logged.
+  See [Cleaner kernel log](#cleaner-kernel-log).
 - **Per-app battery statistics get the CPU times they need.** To work out
   how much battery each app used, Android reads how long every app ran on
   the CPU at each clock speed (`/proc/uid_time_in_state` and three related
@@ -147,7 +149,8 @@ reaches about 30% of it, and a task only fits on a little core below about
 
 - **top-app** stays boosted and latency sensitive, as in 1.1, so the
   scheduler puts the app on screen on the big cores first. The 10% floor
-  only adds a small minimum clock.
+  only matters when one of its tasks runs on a little core; on the big
+  cores it is below their lowest clock.
 - **foreground** has neither a floor nor a cap. Without a floor, music or
   navigation with the screen off does not keep the clock up.
 - **background** is capped at 23%, the highest value that still fits on a
@@ -157,29 +160,40 @@ reaches about 30% of it, and a task only fits on a little core below about
   the big cores, at a reduced clock.
 - **camera-daemon** is not capped.
 
-A value only applies if the ROM creates that group. crDroid has no
-`system-background` group in `/dev/stune`, so system services stay
-unlimited there.
+A value only applies if the ROM creates that group and puts tasks into
+it. crDroid 11 has no `system-background` group in `/dev/stune`, so system
+services stay unlimited there. crDroid 12 has it in `/dev/cpuctl`, but it
+was empty when we checked.
 
-The kernel sets these values once, when Android creates the groups at boot.
-You can read and change them in `/dev/stune/<group>/`:
+The kernel sets these values once, when Android creates the groups at
+boot. Which groups your ROM uses decides where you read and change them:
 
-```sh
-su -c 'cat /dev/stune/top-app/schedtune.uclamp.min /dev/stune/top-app/schedtune.uclamp.max'
-su -c 'echo 15 > /dev/stune/top-app/schedtune.uclamp.min'
-```
+| ROM | Groups | Files |
+|---|---|---|
+| crDroid 12 | cpu groups | `/dev/cpuctl/<group>/cpu.uclamp.min`, `cpu.uclamp.max` |
+| crDroid 11 | schedtune groups | `/dev/stune/<group>/schedtune.uclamp.min`, `schedtune.uclamp.max` |
 
-A change lasts until the next reboot, and `max` means no ceiling. ROMs that
-put their tasks into the cpu groups instead get the same values in
-`/dev/cpuctl/<group>/cpu.uclamp.*`; a task in a cpu group takes the values
-of that group. To see which groups your ROM uses:
+To check on your phone:
 
 ```sh
 su -c 'cat /proc/$(pidof com.android.systemui)/cgroup'
 ```
 
-A line like `schedtune:/foreground` means the `/dev/stune` groups are in
-use; `cpu:/` means the task is in no cpu group.
+A line like `cpu:/foreground` means the cpu groups are in use. A line like
+`schedtune:/foreground` next to `cpu:/` means the schedtune groups are in
+use. A task in a cpu group takes the values of that group, a task in no
+cpu group those of its schedtune group.
+
+Read and change the floor of `top-app`, for example on crDroid 12:
+
+```sh
+su -c 'cat /dev/cpuctl/top-app/cpu.uclamp.min /dev/cpuctl/top-app/cpu.uclamp.max'
+su -c 'echo 15 > /dev/cpuctl/top-app/cpu.uclamp.min'
+```
+
+On crDroid 11 the same works with
+`/dev/stune/top-app/schedtune.uclamp.min`. A change lasts until the next
+reboot, and `max` means no ceiling.
 
 If you test 1.2, please report how battery life, smoothness and how long
 apps stay open in the background compare with 1.1.
@@ -408,7 +422,9 @@ display options.
   sensor its device and port messages (`[ELUS] … Opened device elliptic0`,
   `ultrasound_rx_port: enable=0 ret=0`, `process_diagnostics_msg()`). In a
   tester's log covering 76 minutes of awake time, that was 3453 of 7383
-  lines. They are now debug messages; errors are still logged.
+  lines. They are now debug messages, and the two port messages of the
+  speaker amplifier are gone (its driver prints even its debug messages);
+  errors are still logged.
 - **Audio latency control:** at boot the log showed about 30 lines of
   `msm_pcm_path_latency_ctl_get substream runtime not found`. That is the
   normal answer while nothing plays, so it is now a debug message.
