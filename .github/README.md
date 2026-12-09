@@ -432,6 +432,12 @@ display options.
   `…:client CC_MODE_VOTER,enabled:0,val:0` lines. The error came from an
   empty charge current vote that was passed on as a value; the kernel now
   ignores it. The other lines are now debug messages.
+- **Watchdog at boot, since 1.2:** every boot logged eight
+  `msm_watchdog 17c10000.qcom,wdt: Dump setup failed, id = …` lines (ids
+  304 to 311, one per CPU). The watchdog registers a memory area per CPU
+  for a crash dump after a hardware watchdog reset, which only Qualcomm's
+  debugging tools use, and on the Mi 9 this registration fails. The
+  watchdog itself works as before. This is now a debug message.
 - **Audio latency control:** at boot the log showed about 30 lines of
   `msm_pcm_path_latency_ctl_get substream runtime not found`. That is the
   normal answer while nothing plays, so it is now a debug message.
