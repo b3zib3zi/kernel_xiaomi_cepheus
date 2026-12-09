@@ -425,6 +425,13 @@ display options.
   lines. They are now debug messages, and the two port messages of the
   speaker amplifier are gone (its driver prints even its debug messages);
   errors are still logged.
+- **Plugging and unplugging USB, since 1.2:** every USB connection logged
+  the setup values of the USB PHY (`write 0x84 to 0x70`,
+  `write 0x2c to 0x74`), and every unplug the charger's
+  `fast charge current: -22 is out of range [0, 8000000]` and two
+  `…:client CC_MODE_VOTER,enabled:0,val:0` lines. The error came from an
+  empty charge current vote that was passed on as a value; the kernel now
+  ignores it. The other lines are now debug messages.
 - **Audio latency control:** at boot the log showed about 30 lines of
   `msm_pcm_path_latency_ctl_get substream runtime not found`. That is the
   normal answer while nothing plays, so it is now a debug message.
