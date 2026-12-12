@@ -438,6 +438,19 @@ display options.
   for a crash dump after a hardware watchdog reset, which only Qualcomm's
   debugging tools use, and on the Mi 9 this registration fails. The
   watchdog itself works as before. This is now a debug message.
+- **Suspend cycles, since 1.2:** Android suspends the phone several times
+  a minute when nothing keeps it awake, and every cycle logged nine lines:
+  `PM: Syncing filesystems ... done.`, `Suspending console(s)` and
+  `CPU1 is up` to `CPU7 is up`. In a 13-minute log that was almost half of
+  all lines. These are now debug messages; aborted suspends and the wakeup
+  sources that kept the phone awake are still logged.
+- **Screen on and wireless charging, since 1.2:** every screen wake logged
+  the display mode in two lines (`mdp_transfer_time_us=…`,
+  `hactive= 1080, vactive= 2340, fps=60`), and the wireless charging
+  receiver logged `vout regulator get vol: 0` twelve times at boot. These
+  are now debug messages. The display mode itself is unchanged; to see the
+  refresh rate, use `dumpsys SurfaceFlinger | grep -i refresh` or the
+  developer option that shows the refresh rate.
 - **Audio latency control:** at boot the log showed about 30 lines of
   `msm_pcm_path_latency_ctl_get substream runtime not found`. That is the
   normal answer while nothing plays, so it is now a debug message.
