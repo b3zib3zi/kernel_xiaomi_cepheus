@@ -22,6 +22,18 @@ static unsigned short slmk_minfree __read_mostly = CONFIG_ANDROID_SIMPLE_LMK_MIN
 /* Kill up to this many victims per reclaim */
 #define MAX_VICTIMS 1024
 
+/*
+ * The app in use, what is visible on screen and perceptible apps (adj 0 to
+ * 250: e.g. the keyboard, the launcher, music playback and the services the
+ * foreground app is bound to) are only killed when nothing else could be
+ * killed for PROTECT_WAIT, and then at most once per PROTECT_WAIT. Without
+ * this, a single app that keeps allocating (a large game) lets every
+ * pressure event kill the next visible process, and processes that restart
+ * right away (launcher, Play services) are killed over and over again.
+ */
+#define PROTECTED_ADJ 250
+#define PROTECT_WAIT msecs_to_jiffies(2000)
+
 /* Timeout in jiffies for each reclaim */
 static unsigned short slmk_timeout __read_mostly = CONFIG_ANDROID_SIMPLE_LMK_TIMEOUT_MSEC;
 #define RECLAIM_EXPIRES msecs_to_jiffies(slmk_timeout)
@@ -40,6 +52,8 @@ static DECLARE_COMPLETION(reclaim_done);
 static __cacheline_aligned_in_smp DEFINE_RWLOCK(mm_free_lock);
 static int nr_victims;
 static bool reclaim_active;
+static bool mem_short;
+static unsigned long mem_short_since;
 static atomic_t needs_reclaim = ATOMIC_INIT(0);
 static atomic_t needs_reap = ATOMIC_INIT(0);
 static atomic_t nr_killed = ATOMIC_INIT(0);
@@ -71,7 +85,7 @@ static unsigned long get_total_mm_pages(struct mm_struct *mm)
 	return pages;
 }
 
-static unsigned long find_victims(int *vindex)
+static unsigned long find_victims(int *vindex, short min_allowed_adj)
 {
 	short i, min_adj = SHRT_MAX, max_adj = 0;
 	unsigned long pages_found = 0;
@@ -92,7 +106,7 @@ static unsigned long find_victims(int *vindex)
 		 */
 		sig = tsk->signal;
 		adj = READ_ONCE(sig->oom_score_adj);
-		if (adj < 0 ||
+		if (adj < min_allowed_adj ||
 		    sig->flags & (SIGNAL_GROUP_EXIT | SIGNAL_GROUP_COREDUMP) ||
 		    (thread_group_empty(tsk) && tsk->flags & PF_EXITING))
 			continue;
@@ -204,6 +218,7 @@ static void scan_and_kill(void)
 {
 	int i, nr_to_kill, nr_found = 0;
 	unsigned long pages_found;
+	bool allow_protected;
 
 	/*
 	 * Reset nr_victims so the reaper thread and simple_lmk_mm_freed() are
@@ -213,8 +228,32 @@ static void scan_and_kill(void)
 	nr_victims = 0;
 	write_unlock(&mm_free_lock);
 
+	/*
+	 * Protected processes may only be considered once memory has been
+	 * short for PROTECT_WAIT without enough unprotected victims.
+	 */
+	allow_protected = mem_short &&
+			  time_after_eq(jiffies, mem_short_since + PROTECT_WAIT);
+	if (allow_protected)
+		pr_info("Memory still short after %u ms, considering visible apps\n",
+			jiffies_to_msecs(PROTECT_WAIT));
+
 	/* Populate the victims array with tasks sorted by adj and then size */
-	pages_found = find_victims(&nr_found);
+	pages_found = find_victims(&nr_found,
+				   allow_protected ? 0 : PROTECTED_ADJ + 1);
+
+	if (allow_protected) {
+		/* Wait again before the next round may touch protected tasks */
+		mem_short_since = jiffies;
+	} else if (pages_found < MIN_FREE_PAGES) {
+		if (!mem_short) {
+			mem_short = true;
+			mem_short_since = jiffies;
+		}
+	} else {
+		mem_short = false;
+	}
+
 	if (unlikely(!nr_found)) {
 		pr_debug("No processes available to kill!\n");
 		return;
