@@ -287,7 +287,14 @@ void lru_gen_refault(struct page *page, void *shadow)
 	lruvec = mem_cgroup_lruvec(pgdat, memcg);
 	lrugen = &lruvec->lrugen;
 
-	mod_lruvec_state(lruvec, WORKINGSET_REFAULT, delta);
+	/*
+	 * Only file pages count as refaults here: without MGLRU, anon pages
+	 * get no shadow entries on this kernel, and newer kernels report them
+	 * separately as workingset_refault_anon. lmkd compares this counter
+	 * with the size of the file LRU to detect page cache thrashing.
+	 */
+	if (type)
+		mod_lruvec_state(lruvec, WORKINGSET_REFAULT, delta);
 
 	min_seq = READ_ONCE(lrugen->min_seq[type]);
 	if (token != (min_seq & (EVICTION_MASK >> LRU_REFS_WIDTH)))
