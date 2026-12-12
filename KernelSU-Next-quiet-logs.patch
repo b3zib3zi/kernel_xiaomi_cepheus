@@ -17,10 +17,58 @@ messages, so a shared kernel log no longer lists installed apps, apps
 with root or the manager's package name. "Searching manager...",
 "Search manager finished" and all errors still appear.
 
+Also not part of upstream: every su call logged two or three lines
+("faccessat su->sh!", "newfstatat su->sh!", "do_execveat_common su found",
+"sys_execve su found") and "Already root, don't escape!" when the caller
+was root already. A root app that runs su every 30 seconds filled the log
+with more than 3,000 of these lines in 7 hours. They are now debug
+messages too.
+
 In the SUSFS builds the glue patch rewrites ksu_handle_setresuid() and
 carries the setresuid part itself, so this version holds the rest.
 
+diff --git a/kernel/feature/sucompat.c b/kernel/feature/sucompat.c
+index 27f84e11..c7901e11 100644
+--- a/kernel/feature/sucompat.c
++++ b/kernel/feature/sucompat.c
+@@ -109,7 +109,7 @@ int ksu_handle_faccessat(int *dfd, const char __user **filename_user,
+ 
+ 	if (unlikely(!memcmp(path, su, sizeof(su)))) {
+ 		ksu_compat_sulog('a');
+-		pr_info("faccessat su->sh!\n");
++		pr_debug("faccessat su->sh!\n");
+ 		*filename_user = sh_user_path();
+ 	}
+ 
+@@ -139,7 +139,7 @@ int ksu_handle_stat(int *dfd, const char __user **filename_user, int *flags)
+ 
+ 	if (unlikely(!memcmp(path, su, sizeof(su)))) {
+ 		ksu_compat_sulog('s');
+-		pr_info("newfstatat su->sh!\n");
++		pr_debug("newfstatat su->sh!\n");
+ 		*filename_user = sh_user_path();
+ 	}
+ 
+@@ -190,7 +190,7 @@ static long ksu_handle_execve_sucompat_common(const char __user **filename_user,
+ 
+ 	ksu_compat_sulog('x');
+ 
+-    pr_info("sys_execve su found\n");
++    pr_debug("sys_execve su found\n");
+ 	pending_sucompat = ksu_sulog_capture_sucompat(*filename_user, argv_user, GFP_KERNEL);
+     *filename_user = ksud_user_path();
+ 
+@@ -270,7 +270,7 @@ int ksu_handle_execveat_sucompat(int *fd, struct filename **filename_ptr,
+ 	if (likely(memcmp(filename->name, su, sizeof(su))))
+ 		return 0;
+ 
+-	pr_info("do_execveat_common su found\n");
++	pr_debug("do_execveat_common su found\n");
+ 
+ 	pending_root = ksu_sulog_capture_root_execve_kern(filename->name, sucompat_argv, GFP_KERNEL);
+ 
 diff --git a/kernel/manager/throne_tracker.c b/kernel/manager/throne_tracker.c
+index a58ef960..bd3ab17f 100644
 --- a/kernel/manager/throne_tracker.c
 +++ b/kernel/manager/throne_tracker.c
 @@ -55,13 +55,13 @@ static void crown_manager(const char *apk, struct list_head *uid_data)
@@ -49,6 +97,7 @@ diff --git a/kernel/manager/throne_tracker.c b/kernel/manager/throne_tracker.c
  			if (unlikely(!is_manager))
  				goto skip_iterate;
 diff --git a/kernel/policy/allowlist.c b/kernel/policy/allowlist.c
+index 4723134f..ec579a2b 100644
 --- a/kernel/policy/allowlist.c
 +++ b/kernel/policy/allowlist.c
 @@ -78,18 +78,6 @@ static u16 allow_list_count = 0;
@@ -122,6 +171,7 @@ diff --git a/kernel/policy/allowlist.c b/kernel/policy/allowlist.c
              put_perm_data(np);
              --allow_list_count;
 diff --git a/kernel/policy/allowlist.h b/kernel/policy/allowlist.h
+index 0e050e5f..6f5a6c0a 100644
 --- a/kernel/policy/allowlist.h
 +++ b/kernel/policy/allowlist.h
 @@ -18,8 +18,6 @@ void ksu_allowlist_exit(void);
@@ -133,3 +183,16 @@ diff --git a/kernel/policy/allowlist.h b/kernel/policy/allowlist.h
  // Check if the uid is in allow list
  bool __ksu_is_allow_uid(uid_t uid);
  #define ksu_is_allow_uid(uid) unlikely(__ksu_is_allow_uid(uid))
+diff --git a/kernel/policy/app_profile.c b/kernel/policy/app_profile.c
+index 6a70d526..97660198 100644
+--- a/kernel/policy/app_profile.c
++++ b/kernel/policy/app_profile.c
+@@ -158,7 +158,7 @@ int escape_with_root_profile(void)
+     }
+ 
+     if (cred->euid.val == 0) {
+-        pr_warn("Already root, don't escape!\n");
++        pr_debug("Already root, don't escape!\n");
+         ret = -EALREADY;
+         goto out_abort_creds;
+     }
