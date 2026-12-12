@@ -63,6 +63,17 @@ reVeniR 1.2 is 1.1 plus these changes:
   as "nothing left to free" and closed an app, even with plenty of room left
   in the compressed swap (zram). These passes no longer count. If reclaiming
   really gets stuck, Simple LMK still steps in as before.
+- **Apps you see are protected when memory runs out.** When one app keeps
+  using more memory, for example a large game, Simple LMK worked its way
+  down to the apps in use: the keyboard, the launcher, the Play services and
+  in the end the app on screen. Processes that restart right away, like the
+  launcher, were closed again and again; a tester's log shows 15 closed
+  apps within 8 seconds. Apps you can see or hear (the app in use, what is
+  on screen, the launcher and keyboard, music playback and the services the
+  app on screen is bound to; Android's importance 0 to 250) are now only
+  closed when nothing else could be closed for 2 seconds, and then at most
+  one round every 2 seconds. Background apps are closed as before.
+  Reported by a reVeniR tester.
 - **Fixes for the memory manager (MGLRU) from newer kernels.** Ten fixes
   and two small improvements from upstream Linux, adapted to this kernel.
   Reclaim no longer stalls when a driver needs memory from the low 1.5 GB
@@ -414,7 +425,8 @@ display options.
   the touch driver logged its mode changes (`fts_mode_handler: Screen ON...`,
   `Sense ON`, `Sense OFF by FOD`, `fts_fod_status_store`,
   `FB_BLANK_UNBLANK`, `finger down in the fod area`,
-  `System resetting...`), the speaker amplifier its port and clock settings
+  `System resetting...`, `MS invalid Mutual Strength soft Force cal`), the
+  speaker amplifier its port and clock settings
   (`[CSPL] crus_afe_port_start`, `cs35l41_codec_set_sysclk`), the audio DSP
   driver the missing calibration of two audio ports
   (`afe_get_cal_topology_id: cal_type … not initialized for this port …`,
@@ -451,6 +463,20 @@ display options.
   are now debug messages. The display mode itself is unchanged; to see the
   refresh rate, use `dumpsys SurfaceFlinger | grep -i refresh` or the
   developer option that shows the refresh rate.
+- **Charging with USB PD, since 1.2:** with a USB PD charger a tester's log
+  grew by about 10,000 lines in 7 hours. A charging service of the ROM sets
+  the charge pump every 9 seconds (`SMB1390: enable_store: enable smb1390:
+  0`) and asks for a power profile every 6 to 7 seconds (`request pdo: 3,
+  uv: 0, ua: 0`), and every PD message and voltage step logged
+  `pd->tx_msgid[sop]:…`, `request pdo: 7, …` and
+  `set USBIN_ALLOW_OVERRIDE: 8`. These are now debug messages; charging is
+  unchanged and errors are still logged. Reported by a reVeniR tester.
+- **su calls, since 1.2:** KernelSU-Next logged two or three lines for every
+  su call (`faccessat su->sh!`, `newfstatat su->sh!`,
+  `do_execveat_common su found`) and `Already root, don't escape!` when the
+  caller was root already. A root app that runs su every 30 seconds added
+  more than 3,000 lines in 7 hours. These are now debug messages.
+  Reported by a reVeniR tester.
 - **Audio latency control:** at boot the log showed about 30 lines of
   `msm_pcm_path_latency_ctl_get substream runtime not found`. That is the
   normal answer while nothing plays, so it is now a debug message.
@@ -812,11 +838,14 @@ adapted to the 4.14 code.
 - Since 1.2: the memory bus floors that the ROM's power HAL sets apply again
 - Since 1.2: reclaim passes of the memory manager (MGLRU) that check no pages
   no longer make Simple LMK close apps
+- Since 1.2: Simple LMK closes apps you can see or hear only after memory
+  has been short for 2 seconds, and at most once every 2 seconds
 - Since 1.2: ten MGLRU fixes and two small improvements from newer kernels
 - Since 1.2: `/sys/class/rtc/rtc0/wakealarm` is available for a scheduled
   power-on
 - Since 1.2: the RPMH mailbox no longer logs every busy retry as an error
-- Since 1.2: charging with Quick Charge 3 no longer floods the kernel log
+- Since 1.2: charging with Quick Charge 3 or USB PD no longer floods the
+  kernel log
 - Since 1.2: the per-app CPU time files that Android's battery statistics
   read (`/proc/uid_time_in_state` and others) are available
 - Since 1.2: the touch, speaker amplifier and ultrasound drivers no longer
