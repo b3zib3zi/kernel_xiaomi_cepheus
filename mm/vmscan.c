@@ -4543,10 +4543,19 @@ done:
 	return evictable_min_seq(min_seq, swappiness) + MIN_NR_GENS <= max_seq ? nr_to_scan : 0;
 }
 
+static bool lru_gen_must_age(struct lruvec *lruvec, int swappiness)
+{
+	DEFINE_MAX_SEQ(lruvec);
+	DEFINE_MIN_SEQ(lruvec);
+
+	return evictable_min_seq(min_seq, swappiness) + MIN_NR_GENS > max_seq;
+}
+
 static unsigned long lru_gen_shrink_lruvec(struct lruvec *lruvec, struct scan_control *sc)
 {
 	struct blk_plug plug;
 	long scanned = 0;
+	int swappiness = 0;
 	bool need_aging = false;
 	bool swapped = false;
 	unsigned long evictable = 0;
@@ -4565,7 +4574,6 @@ static unsigned long lru_gen_shrink_lruvec(struct lruvec *lruvec, struct scan_co
 
 	while (true) {
 		int delta;
-		int swappiness;
 		long nr_to_scan;
 
 		if (sc->may_swap)
@@ -4594,7 +4602,13 @@ static unsigned long lru_gen_shrink_lruvec(struct lruvec *lruvec, struct scan_co
 		cond_resched();
 	}
 
-	if (!need_aging)
+	/*
+	 * get_nr_evictable() also asks for the aging while the eviction is
+	 * still possible. For the swapping heuristic in lru_gen_age_node(),
+	 * count this lruvec as needing the aging only if it cannot be evicted
+	 * without it.
+	 */
+	if (!need_aging || !lru_gen_must_age(lruvec, swappiness))
 		sc->memcgs_need_aging = false;
 	if (!swapped)
 		sc->memcgs_need_swapping = false;
