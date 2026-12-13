@@ -3885,32 +3885,71 @@ done:
 	return true;
 }
 
-static long get_nr_evictable(struct lruvec *lruvec, unsigned long max_seq,
-			     unsigned long *min_seq, int swappiness, bool *need_aging)
+static int get_type_to_scan(struct lruvec *lruvec, int swappiness);
+
+static unsigned long lru_gen_type_size(struct lruvec *lruvec, int type,
+				       unsigned long first_seq, unsigned long last_seq)
 {
-	int gen, type, zone;
-	long total = 0;
+	int zone;
+	unsigned long seq;
+	unsigned long size = 0;
 	struct lru_gen_struct *lrugen = &lruvec->lrugen;
 
-	for_each_evictable_type(type, swappiness) {
-		unsigned long seq;
+	for (seq = first_seq; seq <= last_seq; seq++) {
+		int gen = lru_gen_from_seq(seq);
 
-		for (seq = min_seq[type]; seq <= max_seq; seq++) {
-			gen = lru_gen_from_seq(seq);
-
-			for (zone = 0; zone < MAX_NR_ZONES; zone++)
-				total += max((long)READ_ONCE(lrugen->nr_pages[gen][type][zone]), 0L);
-		}
+		for (zone = 0; zone < MAX_NR_ZONES; zone++)
+			size += max((long)READ_ONCE(lrugen->nr_pages[gen][type][zone]), 0L);
 	}
+
+	return size;
+}
+
+/* whether the eviction cannot continue in the intended way without the aging */
+static bool lru_gen_must_age(struct lruvec *lruvec, unsigned long max_seq,
+			     unsigned long *min_seq, int swappiness)
+{
+	int type;
+
+	/* the eviction is not possible anymore */
+	if (evictable_min_seq(min_seq, swappiness) + MIN_NR_GENS > max_seq)
+		return true;
+
+	/*
+	 * The type preferred by swappiness and the refault feedback has
+	 * nothing left outside the two youngest generations. Falling back to
+	 * the other type would ignore that preference, e.g. swap anon pages
+	 * while file pages could be evicted after the aging. So age instead,
+	 * unless that type is too small to matter.
+	 */
+	type = get_type_to_scan(lruvec, swappiness);
+	if (min_seq[type] + MIN_NR_GENS <= max_seq)
+		return false;
+
+	return lru_gen_type_size(lruvec, type, min_seq[type], max_seq) >= MIN_LRU_BATCH;
+}
+
+static long get_nr_evictable(struct lruvec *lruvec, unsigned long max_seq,
+			     unsigned long *min_seq, int swappiness, bool *need_aging,
+			     bool *must_age)
+{
+	int type;
+	long total = 0;
+
+	for_each_evictable_type(type, swappiness)
+		total += lru_gen_type_size(lruvec, type, min_seq[type], max_seq);
 
 	/*
 	 * The aging has to run once the eviction is no longer possible, i.e.,
-	 * when the number of generations reaches MIN_NR_GENS. It is better to
-	 * run it as well while the number of generations is below MAX_NR_GENS,
-	 * so that the workingset protection can spread pages out across
-	 * MAX_NR_GENS. The callers skip the latter at the default priority.
+	 * when the number of generations reaches MIN_NR_GENS, or once the
+	 * preferred type has nothing left to evict. It is better to run it as
+	 * well while the number of generations is below MAX_NR_GENS, so that
+	 * the workingset protection can spread pages out across MAX_NR_GENS.
+	 * The callers skip the latter at the default priority.
 	 */
-	*need_aging = evictable_min_seq(min_seq, swappiness) + MIN_NR_GENS >= max_seq;
+	*must_age = lru_gen_must_age(lruvec, max_seq, min_seq, swappiness);
+	*need_aging = *must_age ||
+		      evictable_min_seq(min_seq, swappiness) + MIN_NR_GENS == max_seq;
 
 	return total;
 }
@@ -3918,7 +3957,7 @@ static long get_nr_evictable(struct lruvec *lruvec, unsigned long max_seq,
 static bool age_lruvec(struct lruvec *lruvec, struct scan_control *sc,
 		       unsigned long min_ttl)
 {
-	bool need_aging;
+	bool need_aging, must_age;
 	long nr_to_scan;
 	int swappiness = get_swappiness(lruvec, sc);
 	struct mem_cgroup *memcg = lruvec_memcg(lruvec);
@@ -3933,7 +3972,8 @@ static bool age_lruvec(struct lruvec *lruvec, struct scan_control *sc,
 			return false;
 	}
 
-	nr_to_scan = get_nr_evictable(lruvec, max_seq, min_seq, swappiness, &need_aging);
+	nr_to_scan = get_nr_evictable(lruvec, max_seq, min_seq, swappiness, &need_aging,
+				      &must_age);
 	if (!nr_to_scan)
 		return false;
 
@@ -3942,9 +3982,8 @@ static bool age_lruvec(struct lruvec *lruvec, struct scan_control *sc,
 	if (!mem_cgroup_online(memcg))
 		nr_to_scan++;
 
-	/* at the default priority, only age if there is nothing left to evict */
-	if (sc->priority == DEF_PRIORITY &&
-	    evictable_min_seq(min_seq, swappiness) + MIN_NR_GENS <= max_seq)
+	/* at the default priority, only age if the eviction cannot continue */
+	if (sc->priority == DEF_PRIORITY && !must_age)
 		need_aging = false;
 
 	if (nr_to_scan && need_aging && (!mem_cgroup_low(NULL, memcg) || sc->memcg_low_reclaim))
@@ -4503,12 +4542,14 @@ static long get_nr_to_scan(struct lruvec *lruvec, struct scan_control *sc, int s
 			   unsigned long reclaimed, unsigned long *evictable, bool *need_aging)
 {
 	int priority;
+	bool must_age;
 	long nr_to_scan;
 	struct mem_cgroup *memcg = lruvec_memcg(lruvec);
 	DEFINE_MAX_SEQ(lruvec);
 	DEFINE_MIN_SEQ(lruvec);
 
-	nr_to_scan = get_nr_evictable(lruvec, max_seq, min_seq, swappiness, need_aging);
+	nr_to_scan = get_nr_evictable(lruvec, max_seq, min_seq, swappiness, need_aging,
+				      &must_age);
 	if (!nr_to_scan)
 		return 0;
 
@@ -4531,13 +4572,11 @@ static long get_nr_to_scan(struct lruvec *lruvec, struct scan_control *sc, int s
 
 	/*
 	 * Skip the aging path at the default priority, unless the target isn't
-	 * met yet and there is nothing left to evict: then the pass would scan
-	 * nothing and the reclaimer would only waste a round until the
-	 * priority drops.
+	 * met yet and the eviction cannot continue without it: then the pass
+	 * would scan nothing, or only the type swappiness does not prefer.
 	 */
 	if (priority == DEF_PRIORITY &&
-	    (sc->nr_reclaimed - reclaimed >= sc->nr_to_reclaim ||
-	     evictable_min_seq(min_seq, swappiness) + MIN_NR_GENS <= max_seq))
+	    (sc->nr_reclaimed - reclaimed >= sc->nr_to_reclaim || !must_age))
 		goto done;
 
 	/* leave the aging to lru_gen_age_node() and evict while possible */
@@ -4550,12 +4589,12 @@ done:
 	return evictable_min_seq(min_seq, swappiness) + MIN_NR_GENS <= max_seq ? nr_to_scan : 0;
 }
 
-static bool lru_gen_must_age(struct lruvec *lruvec, int swappiness)
+static bool lruvec_must_age(struct lruvec *lruvec, int swappiness)
 {
 	DEFINE_MAX_SEQ(lruvec);
 	DEFINE_MIN_SEQ(lruvec);
 
-	return evictable_min_seq(min_seq, swappiness) + MIN_NR_GENS > max_seq;
+	return lru_gen_must_age(lruvec, max_seq, min_seq, swappiness);
 }
 
 static unsigned long lru_gen_shrink_lruvec(struct lruvec *lruvec, struct scan_control *sc)
@@ -4615,7 +4654,7 @@ static unsigned long lru_gen_shrink_lruvec(struct lruvec *lruvec, struct scan_co
 	 * count this lruvec as needing the aging only if it cannot be evicted
 	 * without it.
 	 */
-	if (!need_aging || !lru_gen_must_age(lruvec, swappiness))
+	if (!need_aging || !lruvec_must_age(lruvec, swappiness))
 		sc->memcgs_need_aging = false;
 	if (!swapped)
 		sc->memcgs_need_swapping = false;
