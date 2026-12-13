@@ -3929,6 +3929,35 @@ static bool lru_gen_must_age(struct lruvec *lruvec, unsigned long max_seq,
 	return lru_gen_type_size(lruvec, type, min_seq[type], max_seq) >= MIN_LRU_BATCH;
 }
 
+/*
+ * Whether the pages of the preferred type are crowded into the two youngest
+ * generations, so that the eviction would scrape the few older ones and soon
+ * fall back to the other type. Like inactive_is_low(), the ratio grows with
+ * the square root of the size, but it starts from 4.
+ */
+static bool lru_gen_imbalanced(struct lruvec *lruvec, unsigned long max_seq,
+			       unsigned long *min_seq, int swappiness)
+{
+	int type;
+	unsigned long young, old, gb, old_ratio;
+
+	/* the reclaim is limited to one type, nothing to balance against */
+	if (!swappiness || swappiness >= MAX_SWAPPINESS)
+		return false;
+
+	type = get_type_to_scan(lruvec, swappiness);
+	if (min_seq[type] + MIN_NR_GENS > max_seq)
+		return false;
+
+	young = lru_gen_type_size(lruvec, type, max_seq - MIN_NR_GENS + 1, max_seq);
+	old = lru_gen_type_size(lruvec, type, min_seq[type], max_seq - MIN_NR_GENS);
+
+	gb = (young + old) >> (30 - PAGE_SHIFT);
+	old_ratio = gb ? int_sqrt(10 * gb) : 1;
+
+	return young > (old << 2) * old_ratio;
+}
+
 static long get_nr_evictable(struct lruvec *lruvec, unsigned long max_seq,
 			     unsigned long *min_seq, int swappiness, bool *need_aging,
 			     bool *must_age)
@@ -3944,12 +3973,14 @@ static long get_nr_evictable(struct lruvec *lruvec, unsigned long max_seq,
 	 * when the number of generations reaches MIN_NR_GENS, or once the
 	 * preferred type has nothing left to evict. It is better to run it as
 	 * well while the number of generations is below MAX_NR_GENS, so that
-	 * the workingset protection can spread pages out across MAX_NR_GENS.
+	 * the workingset protection can spread pages out across MAX_NR_GENS,
+	 * or while the preferred type is crowded into the youngest generations.
 	 * The callers skip the latter at the default priority.
 	 */
 	*must_age = lru_gen_must_age(lruvec, max_seq, min_seq, swappiness);
 	*need_aging = *must_age ||
-		      evictable_min_seq(min_seq, swappiness) + MIN_NR_GENS == max_seq;
+		      evictable_min_seq(min_seq, swappiness) + MIN_NR_GENS == max_seq ||
+		      lru_gen_imbalanced(lruvec, max_seq, min_seq, swappiness);
 
 	return total;
 }
