@@ -4439,6 +4439,9 @@ static int evict_pages(struct lruvec *lruvec, struct scan_control *sc, int swapp
 
 	spin_lock_irq(&pgdat->lru_lock);
 
+	/* in case freed pages left the oldest generations empty, skip them */
+	try_to_inc_min_seq(lruvec, swappiness);
+
 	scanned = isolate_pages(lruvec, sc, swappiness, &type, &list);
 
 	list_for_each_entry(page, &list, lru)
