@@ -43,6 +43,11 @@ ZIP_NAME="reVeniR-${REVENIR_VER}-cepheus-${ANDROID_VER}-KSUN-${KSUN_VER}-SUSFS-$
 
 export PATH="$LLVM_BIN:$PATH"
 
+# The kernel version (uname) stays neutral: 4.14.357-openela-perf, built by
+# build-user@build-host. Only the kernel log names the build, in one line at
+# boot ("reVeniR 1.2-<commit>"), which apps cannot read.
+REVENIR_BUILD="${REVENIR_VER}-$(git -C "$KERNEL_DIR" rev-parse --short=10 HEAD 2>/dev/null || echo local)"
+
 MAKE_ARGS=(
 	-j"$(nproc)"
 	O="$OUT_DIR"
@@ -52,8 +57,9 @@ MAKE_ARGS=(
 	LLVM_IAS=1
 	CROSS_COMPILE=aarch64-linux-gnu-
 	CROSS_COMPILE_ARM32=arm-linux-gnueabi-
-	KBUILD_BUILD_USER="${KBUILD_BUILD_USER:-b3zi}"
-	KBUILD_BUILD_HOST="${KBUILD_BUILD_HOST:-reVeniR}"
+	KBUILD_BUILD_USER="${KBUILD_BUILD_USER:-build-user}"
+	KBUILD_BUILD_HOST="${KBUILD_BUILD_HOST:-build-host}"
+	REVENIR_BUILD="$REVENIR_BUILD"
 	KSU_VERSION_OVERRIDE="$KSU_VERSION_OVERRIDE"
 	KSU_VERSION_TAG_OVERRIDE="$KSU_VERSION_TAG_OVERRIDE"
 )

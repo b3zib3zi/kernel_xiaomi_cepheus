@@ -49,3 +49,17 @@ const char linux_proc_banner[] =
 	"%s version %s"
 	" (" LINUX_COMPILE_BY "@" LINUX_COMPILE_HOST ")"
 	" (" LINUX_COMPILER ") %s\n";
+
+#ifdef REVENIR_BUILD
+/*
+ * The kernel version and /proc/version stay neutral, as some apps treat a
+ * custom kernel name as a sign of a modified phone. Name the build in the
+ * kernel log instead, which apps cannot read, so that logs stay traceable.
+ */
+static int __init revenir_build_info(void)
+{
+	pr_info("reVeniR %s\n", REVENIR_BUILD);
+	return 0;
+}
+early_initcall(revenir_build_info);
+#endif
