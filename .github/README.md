@@ -83,6 +83,15 @@ reVeniR 1.2 is 1.1 plus these changes:
   only dirty files are left to free, the kernel starts writing them back.
   And when there is no old memory left to free, reclaim sorts the pages
   by age right away instead of skipping a round.
+- **The memory manager (MGLRU) chooses better what to free.** Eight more
+  changes from newer upstream kernels, adapted to this kernel. Files that
+  apps read again soon after they were dropped are protected better, app
+  code that has run once stays in memory longer, and memory that an app
+  touched only once no longer counts as in active use right away. Reclaim
+  also sorts and frees pages with less overhead. In app switching tests
+  with 22 apps in three rounds, Simple LMK closed 0 to 2 background apps
+  instead of 26 to 33, and about 80 apps stayed cached instead of about 50,
+  with the same amount of memory swapped to zram and the same launch times.
 - **Scheduled power-on through the RTC alarm.**
   `/sys/class/rtc/rtc0/wakealarm` now exists, so a root script can set the
   alarm of the phone's real-time clock, which can also switch the phone on
@@ -841,6 +850,8 @@ adapted to the 4.14 code.
 - Since 1.2: Simple LMK closes apps you can see or hear only after memory
   has been short for 2 seconds, and at most once every 2 seconds
 - Since 1.2: ten MGLRU fixes and two small improvements from newer kernels
+- Since 1.2: eight more MGLRU changes from newer kernels, which protect
+  reused files and app code better and keep more apps cached
 - Since 1.2: `/sys/class/rtc/rtc0/wakealarm` is available for a scheduled
   power-on
 - Since 1.2: the RPMH mailbox no longer logs every busy retry as an error
