@@ -23,6 +23,7 @@
 #include <linux/frontswap.h>
 #include <linux/blkdev.h>
 #include <linux/psi.h>
+#include <linux/mm_inline.h>
 #include <linux/uio.h>
 #include <linux/sched/task.h>
 #include <asm/pgtable.h>
@@ -356,6 +357,13 @@ int swap_readpage(struct page *page, bool synchronous)
 	blk_qc_t qc;
 	struct gendisk *disk;
 	unsigned long pflags;
+	/*
+	 * Only MGLRU detects workingset refaults of anon pages on this
+	 * kernel. The classic LRU marks every swapin as workingset in the
+	 * swapcache path and none in the synchronous path, so it keeps
+	 * counting all swapins as before.
+	 */
+	bool workingset = PageWorkingset(page) || !lru_gen_enabled();
 
 	VM_BUG_ON_PAGE(!PageSwapCache(page) && !synchronous, page);
 	VM_BUG_ON_PAGE(!PageLocked(page), page);
@@ -366,7 +374,8 @@ int swap_readpage(struct page *page, bool synchronous)
 	 * or the submitting cgroup IO-throttled, submission can be a
 	 * significant part of overall IO time.
 	 */
-	psi_memstall_enter(&pflags);
+	if (workingset)
+		psi_memstall_enter(&pflags);
 
 	if (frontswap_load(page) == 0) {
 		SetPageUptodate(page);
@@ -425,7 +434,8 @@ int swap_readpage(struct page *page, bool synchronous)
 	bio_put(bio);
 
 out:
-	psi_memstall_leave(&pflags);
+	if (workingset)
+		psi_memstall_leave(&pflags);
 	return ret;
 }
 
