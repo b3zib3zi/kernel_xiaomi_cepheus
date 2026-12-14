@@ -312,6 +312,20 @@ void delete_from_swap_cache(struct page *page)
 	page_ref_sub(page, hpage_nr_pages(page));
 }
 
+void *get_shadow_from_swap_cache(swp_entry_t entry)
+{
+	struct address_space *address_space = swap_address_space(entry);
+	pgoff_t idx = swp_offset(entry);
+	struct page *page;
+
+	page = find_get_entry(address_space, idx);
+	if (radix_tree_exceptional_entry(page))
+		return page;
+	if (page)
+		put_page(page);
+	return NULL;
+}
+
 void clear_shadow_from_swap_cache(int type, unsigned long begin,
 				unsigned long end)
 {
