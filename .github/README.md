@@ -14,10 +14,8 @@ was released as REVENIR.
 
 **[Download the latest release](https://github.com/b3zib3zi/kernel_xiaomi_cepheus/releases)**
 
-> 🧪 This branch holds **reVeniR 1.2**, which is in testing. There is no
-> 1.2 release yet; the current stable release is 1.1, built from the
-> `revenir-1.1-*` branches. As with any kernel, keep a backup of your current
-> boot image before you flash.
+> This branch holds **reVeniR 1.2**, the current release. As with any
+> kernel, keep a backup of your current boot image before you flash.
 
 ---
 
@@ -129,6 +127,12 @@ reVeniR 1.2 is 1.1 plus these changes:
   format string, so a name containing `%` came out wrong: the mobile data
   driver's `rmnet_ipa%d` appeared as `rmnet_ipa1`. The name is now
   recorded as it is.
+- **A neutral kernel version.** `uname -r` now reads
+  `4.14.357-openela-perf`, built by `build-user@build-host`, as with other
+  kernels for this phone. Some banking apps treat a custom kernel name as a
+  sign of a modified phone. The build is still named once in the kernel log
+  at boot (`reVeniR 1.2-<commit>`), which apps cannot read, so logs stay
+  traceable. The zips keep their reVeniR names.
 - **The optional anti-flicker mode is fixed.** It stays off by default; see
   [Anti-flicker](#anti-flicker-optional-off-by-default) for what it does
   and how to turn it on.
@@ -559,27 +563,31 @@ Two messages still appear on crDroid, see
 
 ## Which build do I need?
 
-| Your ROM | Root only | Root + SUSFS (conservative) | Root + SUSFS (newest) |
-|---|---|---|---|
-| **Android 14 / 15** (e.g. crDroid 10, 11) | `revenir-1.1-a15` | `revenir-1.1-a15-susfs-2.1.0` | `revenir-1.1-a15-susfs-2.4.0` |
-| **Android 16** (e.g. crDroid 12) | `revenir-1.1-a16` | `revenir-1.1-a16-susfs-2.1.0` | `revenir-1.1-a16-susfs-2.4.0` |
+| Your ROM | Root only | Root + SUSFS 2.4.0 |
+|---|---|---|
+| **Android 14 / 15** (e.g. crDroid 10, 11) | `revenir-1.2-a15` | `revenir-1.2-a15-susfs-2.4.0` |
+| **Android 16** (e.g. crDroid 12) | `revenir-1.2-a16` | `revenir-1.2-a16-susfs-2.4.0` |
 
-Each name is the source branch of that build. The sources of 1.0 stay
-in the branches without a version number (`revenir-a16`, `revenir-a15-susfs-2.4.0`
-and so on).
+Each name is the source branch of that build. The sources of 1.1 stay in
+the `revenir-1.1-*` branches, those of 1.0 in the branches without a
+version number (`revenir-a16`, `revenir-a15-susfs-2.4.0` and so on).
 
 - **Android version matters.** The A16 builds carry the extra syscalls and BPF
   support that Android 16 needs. Use the A15 builds on Android 14 and 15.
-- **No SUSFS needed?** Take the root-only build. It has the smallest changes on
-  top of the base.
-- **SUSFS 2.1.0 or 2.4.0?** 2.1.0 has been around longer but only a part of
-  its features work on this kernel (see below). 2.4.0 has the full feature set
-  but is a newer port. If something misbehaves on 2.4.0, go back to 2.1.0.
+- **Not sure? Take the root-only build.** It has the smallest changes on top
+  of the base. The SUSFS code in the kernel does nothing on its own: it only
+  hides root once a SUSFS module sets it up. Most banking apps work without
+  SUSFS.
+- **SUSFS 2.1.0** is no longer built from 1.2 on. SUSFS 2.4.0 has been
+  tested at length and has the full feature set.
 
 ## Supported ROMs
 
 - **crDroid (the target ROM):** reVeniR is developed and tested on crDroid 10
-  and 11 with the A15 builds and on crDroid 12 with the A16 builds.
+  and 11 with the A15 builds and on crDroid 12 with the A16 builds. The
+  crDroid 12.14 builds from 14 December 2026 on (the date in the ROM zip
+  name) contain the ROM-side fixes from
+  [Add-ons and modules](#add-ons-and-modules-optional) themselves.
 - **Other AOSP ROMs** for the Mi 9 on Android 14 to 16 may work, most likely
   LineageOS and ROMs based on it, as crDroid is. They are not tested. If you
   try one, check the in-display fingerprint, double tap to wake, the refresh
@@ -637,6 +645,14 @@ modules fix them on the ROM side. They are separate downloads on the
 [releases page](https://github.com/b3zib3zi/kernel_xiaomi_cepheus/releases)
 and work with any kernel, not only with reVeniR.
 
+- **crDroid 12:** the crDroid 12.14 builds from 14 December 2026 on (the
+  date in the ROM zip name) contain all of these fixes. With such a build
+  you only need the 4000 mAh add-on if your phone has a 4000 mAh battery.
+  If the crDroid fixes module is installed, remove it there. On older
+  crDroid 12 builds, update the ROM instead.
+- **crDroid 11** does not get these fixes in the ROM. The add-ons and
+  modules below are made for it.
+
 ### dtbo add-ons
 
 A dtbo add-on replaces the ROM's dtbo (the device tree overlay). Flash it in
@@ -644,39 +660,35 @@ your recovery or sideload it, like a kernel zip. A ROM update writes its own
 dtbo again, so flash the add-on again after every ROM update. The add-ons
 are made for the dtbo of **crDroid 11 and 12**, not for crDroid 10.
 
-| Add-on | What it does |
-|---|---|
-| **4000 mAh battery** (add-on 1.0) | Tells the battery fuel gauge that the phone has a 4000 mAh replacement battery instead of the stock 3300 mAh (`qcom,nom-batt-capacity-mah`). Nothing else in the dtbo changes. A second zip restores the stock dtbo. |
-| **Thermal fix** (add-on 1.1, 3300 or 4000 mAh) | Removes the two adc-tm errors at every boot (see [Known limitations](#known-limitations)): it adds the missing `wp_therm` channel, which then reports its temperature, and switches off the pm8150l temperature monitor, whose three inputs have no sensor on the Mi 9. One zip keeps the stock 3300 mAh battery setting, the other contains the 4000 mAh setting of add-on 1.0. |
-| **Restore stock** (add-on 1.1) | Writes the original crDroid dtbo back (3300 mAh). |
+| Add-on | crDroid | What it does |
+|---|---|---|
+| **4000 mAh battery** (add-on 1.2) | 11, 12 | Tells the battery fuel gauge that the phone has a 4000 mAh replacement battery instead of the stock 3300 mAh (`qcom,nom-batt-capacity-mah`). Nothing else in the dtbo changes, so the thermal fix of the crDroid 12.14 builds from 14 December 2026 stays in place. It recognises the crDroid 11 dtbo, the dtbo of older crDroid 12 builds and the new one with the thermal fix, and writes the matching 4000 mAh version. |
+| **Thermal fix** (add-on 1.1, 3300 or 4000 mAh) | 11 | Removes the two adc-tm errors at every boot (see [Known limitations](#known-limitations)): it adds the missing `wp_therm` channel, which then reports its temperature, and switches off the pm8150l temperature monitor, whose three inputs have no sensor on the Mi 9. One zip keeps the stock 3300 mAh battery setting, the other also sets 4000 mAh. |
+| **Restore stock** (add-on 1.1) | 11 | Writes the original crDroid 11 dtbo back (3300 mAh). |
 
 - Use a 4000 mAh zip only with a replacement battery of about 4000 mAh.
   With the original battery the percentage would be wrong.
 - The installers only replace a dtbo they know, read it back after
   writing, and change nothing on any other dtbo. Add-on 1.1 knows the
-  crDroid stock dtbo, add-on 1.0 and its own dtbos. Add-on 1.0 only knows
-  the stock dtbo and its own, so to go back from 1.1 to 1.0, restore the
-  stock dtbo first.
+  crDroid 11 stock dtbo, add-on 1.0 and its own dtbos. On crDroid 12, flash
+  the ROM again to go back to its stock dtbo.
 
 ### KernelSU modules
 
-The modules fix three things in crDroid's own configuration. Each one is
-available on its own, and all three come as one package. Install a module
-in the KernelSU-Next manager (Modules, then Install) and reboot. Its
+The modules fix two things in the configuration of **crDroid 11**. Each one
+is available on its own, and both come as one package. Install a module in
+the KernelSU-Next manager (Modules, then Install) and reboot. Its
 description in the manager then shows whether it is active. Removing a
 module undoes its change after the next reboot.
 
-| Module | What it fixes | crDroid |
-|---|---|---|
-| **Light sensor** | The sensor service (`sscrpcd`) could not read the screen brightness, which the light sensor under the display uses (`apps_std_fopen_with_env failed with 0x2 for /sys/class/backlight/panel0-backlight/brightness`). crDroid's SELinux policy blocks the way to the file. The module adds one SELinux rule for the same access LineageOS allows. | 11, 12 |
-| **Kernel wakelocks** | Android's suspend service could not read eight kernel wakeup sources (NFC, touch, wireless charging, charge pump, Qnovo, audio codec). Their wakelocks were missing from the battery statistics, and logcat showed `Permission denied` for them, about 1200 lines a day in one log. The module gives them the `sysfs_wakeup` label at every boot, as LineageOS does. | 11, 12 |
-| **Screen-off fingerprint** | On crDroid 12 the fingerprint no longer unlocks while the screen is off: two settings that Android 16 needs for it are not set. The module sets them and starts the doze mode at every screen off, so it also works without the always-on display. After the first boot, the switch under Settings → Security → Device unlock decides. | 12 only |
-| **crDroid fixes** (package) | All three in one module. It replaces the single modules, which are removed at the next reboot, and skips the fingerprint part before crDroid 12. | 11, 12 |
+| Module | What it fixes |
+|---|---|
+| **Light sensor** | The sensor service (`sscrpcd`) could not read the screen brightness, which the light sensor under the display uses (`apps_std_fopen_with_env failed with 0x2 for /sys/class/backlight/panel0-backlight/brightness`). crDroid's SELinux policy blocks the way to the file. The module adds one SELinux rule for the same access LineageOS allows. |
+| **Kernel wakelocks** | Android's suspend service could not read eight kernel wakeup sources (NFC, touch, wireless charging, charge pump, Qnovo, audio codec). Their wakelocks were missing from the battery statistics, and logcat showed `Permission denied` for them, about 1200 lines a day in one log. The module gives them the `sysfs_wakeup` label at every boot, as LineageOS does. |
+| **crDroid fixes** (package) | Both in one module. It replaces the single modules, which are removed at the next reboot. Its crDroid 12 parts step back by themselves on the builds from 14 December 2026, but remove the package there anyway: one of them changes how video thumbnails are made. |
 
-The modules are tested on crDroid 12. crDroid 11 shows the same light
-sensor and wakelock errors and has the same SELinux policy for them, and so
-does crDroid 10; the modules are not tested there yet. If a crDroid update
-fixes one of these issues, the module is no longer needed.
+crDroid 10 shows the same light sensor and wakelock errors and has the same
+SELinux policy for them; the modules are not tested there yet.
 
 ## Display refresh rate (optional, not recommended)
 
@@ -704,7 +716,7 @@ the dtbo, and going back to 60 Hz only takes another flash.
 for example:
 
 ```
-reVeniR-1.1-cepheus-A16-KSUN-3.4.2-20261127-69hz.zip
+reVeniR-1.2-cepheus-A16-KSUN-3.4.2-20261214-69hz.zip
 ```
 
 Allowed: `66hz`, `69hz`, `72hz`, `75hz`, `81hz`, `84hz`, `90hz` (or `69fps`
@@ -788,20 +800,11 @@ brightness no longer leaves the picture darkened.
 | Build | Kernel reports |
 |---|---|
 | root only | 33314 / `v3.4.0-legacy` |
-| SUSFS 2.1.0 | 33315 / `v3.4.0-legacy-susfs`, UAPI 5 |
 | SUSFS 2.4.0 | 33322 / `v3.4.2-legacy-susfs`, UAPI 5 |
 
 The tag `v3.4.0-legacy` comes from the legacy branch of KernelSU-Next.
 The later fixes on that branch that matter for this kernel are included, and
 manager v3.4.2 is the right one for all builds.
-
-### SUSFS 2.1.0
-Taken from InfiniR, with additional hardening of the userspace interface.
-
-- Working: try_umount, uname and cmdline spoofing, stat (kstat) spoofing,
-  hiding of mount IDs
-- **Not wired** in this port: sus_path, sus_map, open_redirect.
-  Use the 2.4.0 build if you need them.
 
 ### SUSFS 2.4.0
 A port of simonpunk's susfs4ksu v2.4.0 to this 4.14 tree, with every hook
@@ -875,23 +878,24 @@ adapted to the 4.14 code.
   how far a chip can be undervolted differs from phone to phone. If you see
   graphics glitches, freezes that recover after a few seconds, or reboots
   under GPU load, please report it with a log (see below).
-- **Two adc-tm messages on crDroid come from the ROM's dtbo.** Every boot
-  logs
+- **Two adc-tm messages on crDroid 11 come from the ROM's dtbo.** Every
+  boot logs
   `qcom,adc-tm: probe of c440000.qcom,spmi:qcom,pm8150b@2:adc_tm@3500 failed with error -22`
   and the same line for `pm8150l@4`. The ROM's dtbo points the two
   temperature monitors at ADC channels the Mi 9 does not define, so four
   sensors (wp_therm, cam_therm0, cam_therm1, pa_therm1) have no value.
   Nothing on the phone uses them and nothing is throttled because of it.
   The kernel zips do not ship a dtbo, so the optional thermal fix add-on
-  for crDroid 11 and 12 fixes both messages instead (see
+  for crDroid 11 fixes both messages instead (see
   [Add-ons and modules](#add-ons-and-modules-optional)). The pm8150l
   monitor stays off there: its three inputs have no sensor on the Mi 9
-  (set up as in Xiaomi's own kernel, they read -40 °C).
-- **Some crDroid issues are on the ROM side.** The light sensor cannot read
-  the screen brightness, eight kernel wakelocks are missing from the
-  battery statistics, and on crDroid 12 the fingerprint does not unlock
-  with the screen off. Optional KernelSU modules fix them (see
-  [Add-ons and modules](#add-ons-and-modules-optional)).
+  (set up as in Xiaomi's own kernel, they read -40 °C). The crDroid 12.14
+  builds from 14 December 2026 on fix the dtbo themselves.
+- **Some crDroid 11 issues are on the ROM side.** The light sensor cannot
+  read the screen brightness, and eight kernel wakelocks are missing from
+  the battery statistics. Optional KernelSU modules fix them (see
+  [Add-ons and modules](#add-ons-and-modules-optional)). crDroid 12 fixes
+  these in its builds from 14 December 2026 on.
 - **SUSFS 2.4.0 is the newer port.** Not included: the experimental SELinux
   hiding of SUSFS (KernelSU-Next's own selinux_hide is used instead) and the
   kallsyms filter (kallsyms is off anyway). open_redirect does not work on
@@ -907,7 +911,8 @@ adapted to the 4.14 code.
 
 Please include:
 
-1. The exact zip name you flashed
+1. The exact zip name you flashed (the kernel log names it too:
+   `dmesg | grep reVeniR`)
 2. Your ROM and its version
 3. Your modules (SUSFS module, Zygisk, others)
 4. What happened and how often
@@ -946,7 +951,7 @@ sudo apt install clang-19 lld-19 llvm-19 flex bison bc libssl-dev zip \
 Build:
 
 ```sh
-git clone -b revenir-1.1-a16 https://github.com/b3zib3zi/kernel_xiaomi_cepheus
+git clone -b revenir-1.2-a16 https://github.com/b3zib3zi/kernel_xiaomi_cepheus
 cd kernel_xiaomi_cepheus
 ./build.sh
 ```
@@ -954,7 +959,7 @@ cd kernel_xiaomi_cepheus
 - The script fetches the matching KernelSU-Next commit and applies the
   patches of the branch: `KernelSU-Next-susfs-<version>-uapi5.patch` on the
   SUSFS branches, `KernelSU-Next-file-wrapper-leak.patch` on the root-only
-  and SUSFS 2.1.0 branches, and `KernelSU-Next-quiet-logs.patch` on all
+  branches, and `KernelSU-Next-quiet-logs.patch` on all
   branches. It applies each patch only once. If a
   `KernelSU-Next/` folder already exists at another commit, with a different
   patch, or with any other local change, the script stops and asks you to
