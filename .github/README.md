@@ -616,6 +616,8 @@ use on this phone. If your GApps package lets you choose its parts
   up space.
 - **GooglePersonalSafety:** car crash detection only works on Pixel phones.
 
+Keep **DeviceHealthServices**: adaptive brightness depends on it.
+
 In NikGapps, also keep `GmsOptimization=0` (the default): with 1,
 notifications can arrive late. Never set `ExtraFiles=0`: these are files
 the install needs, not the Google Files app.
