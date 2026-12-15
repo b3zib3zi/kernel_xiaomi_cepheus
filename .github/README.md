@@ -1,5 +1,7 @@
 # reVeniR kernel for the Xiaomi Mi 9 (cepheus)
 
+<img src="revenir-logo.png" alt="reVeniR logo" width="95" align="right">
+
 reVeniR is a custom kernel for the Xiaomi Mi 9 (codename **cepheus**), built on
 OpenELA LTS **4.14.357** with **KernelSU-Next** built in and optional **SUSFS**.
 It comes in builds for Android 14/15 and Android 16 ROMs.
