@@ -150,7 +150,7 @@ counters; `rail-pc` should grow while the phone is awake:
 su -c 'for c in 0 4 7; do d=/sys/devices/system/cpu/cpu$c/cpuidle; echo "cpu$c $(cat $d/state0/desc)=$(cat $d/state0/usage) $(cat $d/state1/desc)=$(cat $d/state1/usage)"; done'
 ```
 
-1.2 is tested in four builds:
+1.2 comes in four builds:
 
 | Android | Root only | With SUSFS 2.4.0 |
 |---|---|---|
@@ -219,8 +219,9 @@ On crDroid 11 the same works with
 `/dev/stune/top-app/schedtune.uclamp.min`. A change lasts until the next
 reboot, and `max` means no ceiling.
 
-If you test 1.2, please report how battery life, smoothness and how long
-apps stay open in the background compare with 1.1.
+If battery life, smoothness or how long apps stay open in the background
+change for you compared with 1.1, please report it (see
+[Reporting a problem](#reporting-a-problem)).
 
 ## What's new in 1.1
 
