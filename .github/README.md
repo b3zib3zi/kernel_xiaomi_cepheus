@@ -131,8 +131,7 @@ reVeniR 1.2 is 1.1 plus these changes:
   recorded as it is.
 - **A neutral kernel version.** `uname -r` now reads
   `4.14.357-openela-perf`, built by `build-user@build-host`, as with other
-  kernels for this phone. Some banking apps treat a custom kernel name as a
-  sign of a modified phone. The build is still named once in the kernel log
+  kernels for this phone. The build is still named once in the kernel log
   at boot (`reVeniR 1.2-<commit>`), which apps cannot read, so logs stay
   traceable. The zips keep their reVeniR names.
 - **The optional anti-flicker mode is fixed.** It stays off by default; see
